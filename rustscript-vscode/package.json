@@ -1,11 +1,11 @@
 {
   "name": "rustscript",
   "displayName": "RustScript",
-  "description": "Syntax highlighting for the RustScript language (.rsx files)",
-  "version": "0.1.1",
+  "description": "Syntax highlighting, file icon and a rust-orange palette for RustScript (.rsx) files",
+  "version": "0.2.0",
   "publisher": "Hansg123",
   "engines": {
-    "vscode": "^1.60.0"
+    "vscode": "^1.75.0"
   },
   "categories": [
     "Programming Languages"
@@ -40,6 +40,193 @@
         "scopeName": "source.rustscript",
         "path": "./syntaxes/rustscript.tmLanguage.json"
       }
-    ]
+    ],
+    "configurationDefaults": {
+      "editor.tokenColorCustomizations": {
+        "textMateRules": [
+          {
+            "scope": "comment.line.number-sign.rustscript",
+            "settings": {
+              "foreground": "#8f6248",
+              "fontStyle": "italic"
+            }
+          },
+          {
+            "scope": "keyword.declaration.rustscript",
+            "settings": {
+              "foreground": "#ff4500",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "scope": "keyword.control.rustscript",
+            "settings": {
+              "foreground": "#ff7a1a"
+            }
+          },
+          {
+            "scope": "keyword.control.flow.rustscript",
+            "settings": {
+              "foreground": "#ff7a1a"
+            }
+          },
+          {
+            "scope": "keyword.operator.logical.rustscript",
+            "settings": {
+              "foreground": "#ff7a1a"
+            }
+          },
+          {
+            "scope": "keyword.other.page.rustscript",
+            "settings": {
+              "foreground": "#ffc21a",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "scope": "entity.name.tag.rustscript",
+            "settings": {
+              "foreground": "#ffffff",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "scope": "entity.other.attribute-name.rustscript",
+            "settings": {
+              "foreground": "#ffa466",
+              "fontStyle": "italic"
+            }
+          },
+          {
+            "scope": "support.type.property-name.rustscript",
+            "settings": {
+              "foreground": "#ffa466"
+            }
+          },
+          {
+            "scope": "support.type.property-name.flag.rustscript",
+            "settings": {
+              "foreground": "#ffc21a",
+              "fontStyle": "italic"
+            }
+          },
+          {
+            "scope": "string.quoted.double.rustscript",
+            "settings": {
+              "foreground": "#ffc994"
+            }
+          },
+          {
+            "scope": "constant.character.escape.rustscript",
+            "settings": {
+              "foreground": "#ff9248"
+            }
+          },
+          {
+            "scope": "punctuation.definition.interpolation.begin.rustscript",
+            "settings": {
+              "foreground": "#ff4500",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "scope": "punctuation.definition.interpolation.end.rustscript",
+            "settings": {
+              "foreground": "#ff4500",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "scope": "meta.embedded.expression.rustscript",
+            "settings": {
+              "foreground": "#fff6ec"
+            }
+          },
+          {
+            "scope": "constant.numeric.float.rustscript",
+            "settings": {
+              "foreground": "#ffb347"
+            }
+          },
+          {
+            "scope": "constant.numeric.integer.rustscript",
+            "settings": {
+              "foreground": "#ffb347"
+            }
+          },
+          {
+            "scope": "constant.language.boolean.rustscript",
+            "settings": {
+              "foreground": "#ffc21a",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "scope": "support.function.builtin.rustscript",
+            "settings": {
+              "foreground": "#ffd0a8"
+            }
+          },
+          {
+            "scope": "entity.name.function.rustscript",
+            "settings": {
+              "foreground": "#ffffff",
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "scope": "entity.name.function.call.rustscript",
+            "settings": {
+              "foreground": "#fff1e0"
+            }
+          },
+          {
+            "scope": "keyword.operator.comparison.rustscript",
+            "settings": {
+              "foreground": "#ff6a2b"
+            }
+          },
+          {
+            "scope": "keyword.operator.assignment.rustscript",
+            "settings": {
+              "foreground": "#ff6a2b"
+            }
+          },
+          {
+            "scope": "keyword.operator.arithmetic.rustscript",
+            "settings": {
+              "foreground": "#ff6a2b"
+            }
+          },
+          {
+            "scope": "variable.other.rustscript",
+            "settings": {
+              "foreground": "#f3e7da"
+            }
+          },
+          {
+            "scope": "punctuation.separator.rustscript",
+            "settings": {
+              "foreground": "#b08663"
+            }
+          },
+          {
+            "scope": "punctuation.bracket.rustscript",
+            "settings": {
+              "foreground": "#d9a273"
+            }
+          },
+          {
+            "scope": "punctuation.accessor.rustscript",
+            "settings": {
+              "foreground": "#b08663"
+            }
+          }
+        ]
+      },
+      "[rustscript]": {
+        "editor.bracketPairColorization.enabled": false
+      }
+    }
   }
 }

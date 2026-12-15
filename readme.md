@@ -1,536 +1,365 @@
 # RustScript
 
-A compiled language that turns a single `.rsx` file into a self-contained HTML page. Python-like syntax. Built-in UI. No framework needed.
-
-**No Rust toolchain required.** Download a single binary and go.
+Write the page in `.rsx`. Write the logic in Rust. Ship one WebAssembly file to the browser, or open the same app in a native window that has no JavaScript engine in it at all.
 
 ```
-.rsx source → Lexer → Tokens → Parser → AST ─→ Codegen → HTML/CSS/JS
-                                                 ↓
-                                           Interpreter (run mode)
+app.rsx  ─┐                      ┌─▶  browser:  app.wasm + a fixed 4 KB bridge in the page
+app.css  ─┼─▶  rustscript build ─┤
+lib.rs   ─┘                      └─▶  native:   one window, real CSS, no JavaScript
 ```
 
----
+You never write JavaScript or HTML, and none is generated from your code.
 
-## Table of Contents
-
-- [Install](#install)
-- [Quick Start](#quick-start)
-- [CLI Commands](#cli-commands)
-- [Language Reference](#language-reference)
-  - [Comments](#comments)
-  - [Variables](#variables)
-  - [Types](#types)
-  - [Strings & Interpolation](#strings--interpolation)
-  - [Operators](#operators)
-  - [Conditionals](#conditionals)
-  - [While Loop](#while-loop)
-  - [For Loop](#for-loop)
-  - [Functions](#functions)
-  - [Lists](#lists)
-  - [Imports](#imports)
-- [Page System](#page-system)
-  - [Elements](#elements)
-  - [Style Shorthands](#style-shorthands)
-  - [Event Handlers](#event-handlers)
-  - [Conditional & Loop Rendering](#conditional--loop-rendering)
-- [Full App Example](#full-app-example)
-- [VS Code Extension](#vs-code-extension)
-- [Turing Completeness](#turing-completeness)
-- [Building from Source](#building-from-source)
-- [Architecture](#architecture)
-- [Version History](#version-history)
+> **Status:** this is the 0.2 line on the `next` branch. It is not tagged or published yet, so install it from source.
 
 ---
 
 ## Install
 
-### One-liner (recommended)
+macOS and Linux:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/hansdevs/rustscript/main/install.sh | sh
 ```
 
-No Rust toolchain required. The installer auto-detects your platform, downloads the correct pre-built binary, verifies it, and adds it to your PATH.
+Windows: download `rustscript-windows-x86_64.exe` from the [releases page](https://github.com/hansdevs/rustscript/releases).
 
-**Supported platforms:**
+A project with Rust behind it also needs Rust 1.88 or newer and `rustup target add wasm32-unknown-unknown`. A page-only project needs neither.
 
-| Platform | Architecture |
-|----------|-------------|
-| macOS | Apple Silicon (aarch64), Intel (x86_64) |
-| Linux | x86_64, aarch64 |
-| Windows | x86_64 |
-
-### From source
-
-```sh
-git clone https://github.com/hansdevs/rustscript
-cd rustscript && make install
-```
-
-Requires the [Rust toolchain](https://rustup.rs).
-
----
-
-## Quick Start
-
-Create `hello.rsx`:
-
-```python
-let name = "World"
-
-page {
-    style { bg: "#0a0e17" fg: "#e5e7eb" font: "'Inter', sans-serif" }
-
-    div {
-        style { pad: "40px" center maxw: "600px" mx: "auto" }
-
-        h1 "Hello, {name}!" {
-            style { size: "2rem" weight: "700" }
-        }
-    }
-}
-```
-
-Preview it:
-
-```sh
-rustscript preview hello.rsx
-```
-
----
-
-## CLI Commands
-
-| Command | Usage | Description |
-|---------|-------|-------------|
-| `preview` | `rustscript preview file.rsx` | Build and open in browser |
-| `build` | `rustscript build file.rsx [-o out.html]` | Compile to HTML |
-| `run` | `rustscript run file.rsx` | Interpret in terminal |
-| `serve` | `rustscript serve file.rsx [-p port]` | Dev server with live reload |
-| `help` | `rustscript help` | Show help |
-
-Passing a `.rsx` file with no command defaults to `preview`.
-
----
-
-## Language Reference
-
-### Comments
-
-```python
-# This is a comment
-```
-
-### Variables
-
-```python
-let x = 42
-let name = "RustScript"
-let items = [1, 2, 3]
-```
-
-### Types
-
-| Type | Example |
-|------|---------|
-| `int` | `42`, `-7` |
-| `float` | `3.14`, `0.5` |
-| `str` | `"hello"` |
-| `bool` | `true`, `false` |
-| `list` | `[1, 2, 3]` |
-
-### Strings & Interpolation
-
-```python
-let name = "World"
-let greeting = "Hello, {name}!"      # interpolation
-let escaped = "Use \{braces\}"        # literal braces
-let multi = "line1\nline2"            # escape sequences: \n \t \\ \"
-let repeated = "abc" * 3              # "abcabcabc"
-```
-
-### Operators
-
-| Category | Operators |
-|----------|-----------|
-| Arithmetic | `+` `-` `*` `/` `%` |
-| Comparison | `==` `!=` `<` `>` `<=` `>=` |
-| Logical | `and` `or` `not` |
-| Assignment | `=` `+=` `-=` |
-
-### Conditionals
-
-```python
-if x > 10 {
-    print("big")
-} else if x > 5 {
-    print("medium")
-} else {
-    print("small")
-}
-```
-
-### While Loop
-
-```python
-let i = 0
-while i < 10 {
-    print(i)
-    i += 1
-}
-```
-
-### For Loop
-
-```python
-for item in ["apple", "banana", "cherry"] {
-    print(item)
-}
-
-for i in range(5) {
-    print(i)
-}
-```
-
-### Functions
-
-```python
-fn add(a, b) {
-    return a + b
-}
-
-fn factorial(n) {
-    if n <= 1 { return 1 }
-    return n * factorial(n - 1)
-}
-```
-
-### Lists
-
-```python
-let nums = [1, 2, 3, 4, 5]
-print(nums[0])            # 1
-print(len(nums))          # 5
-let more = push(nums, 6)  # [1, 2, 3, 4, 5, 6]
-let last = pop(more)      # 6
-```
-
-### Imports
-
-```python
-import "components/header.rsx"   # inline another .rsx file
-import "images/logo.png"         # auto base64 encode, available as `logo`
-```
-
-Supported image types: `png`, `jpg`, `jpeg`, `gif`, `svg`, `webp`, `ico`, `bmp`.
-
----
-
-## Page System
-
-The `page` block defines HTML output. Everything inside compiles to a single self-contained HTML file.
-
-### Elements
-
-```python
-page {
-    style { bg: "#0a0e17" fg: "white" }
-
-    div "text content" {
-        style { pad: "20px" radius: "8px" }
-        p "child element"
-    }
-
-    a "GitHub" {
-        href: "https://github.com/hansdevs/rustscript"
-        style { fg: "#58a6ff" }
-    }
-
-    img {
-        src: "{logo}"
-        style { w: "200px" }
-    }
-}
-```
-
-Supported tags: `div`, `p`, `span`, `h1`–`h6`, `a`, `button`, `input`, `img`, `ul`, `ol`, `li`, `form`, `label`, `select`, `option`, `textarea`, `header`, `footer`, `nav`, `section`, `main`, `article`, `aside`, `table`, `tr`, `td`, `th`, `pre`, `code`, `br`, `hr`, `video`, `audio`, `canvas`, `text`.
-
-### Style Shorthands
-
-RustScript provides shorthand names for common CSS properties:
-
-**Typography**
-
-| Shorthand | CSS Property |
-|-----------|-------------|
-| `size` | `font-size` |
-| `font` | `font-family` |
-| `weight` | `font-weight` |
-| `lh` | `line-height` |
-| `align` | `text-align` |
-| `spacing` | `letter-spacing` |
-
-Flags (no value needed): `bold`, `italic`, `underline`, `strike`, `uppercase`, `lowercase`, `capitalize`.
-
-**Colors**
-
-| Shorthand | CSS Property |
-|-----------|-------------|
-| `bg` | `background` |
-| `fg` | `color` |
-
-**Spacing**
-
-| Shorthand | CSS |
-|-----------|-----|
-| `pad` | `padding` |
-| `pt` `pb` `pl` `pr` | `padding-top` / `-bottom` / `-left` / `-right` |
-| `px` `py` | horizontal / vertical padding |
-| `m` | `margin` |
-| `mt` `mb` `ml` `mr` | `margin-top` / `-bottom` / `-left` / `-right` |
-| `mx` `my` | horizontal / vertical margin |
-
-**Sizing**
-
-| Shorthand | CSS Property |
-|-----------|-------------|
-| `w` `h` | `width` / `height` |
-| `minw` `maxw` | `min-width` / `max-width` |
-| `minh` `maxh` | `min-height` / `max-height` |
-
-**Border & Shape**
-
-| Shorthand | CSS Property |
-|-----------|-------------|
-| `radius` | `border-radius` |
-| `shadow` | `box-shadow` |
-
-**Layout Flags** (no value needed)
-
-| Flag | CSS Output |
-|------|-----------|
-| `row` | `display: flex; flex-direction: row` |
-| `col` | `display: flex; flex-direction: column` |
-| `center` | `display: flex; justify-content: center; align-items: center` |
-| `hidden` | `display: none` |
-| `pointer` | `cursor: pointer` |
-| `scroll` | `overflow: auto` |
-| `clip` | `overflow: hidden` |
-| `nowrap` | `white-space: nowrap` |
-| `fixed` `absolute` `relative` `sticky` | `position: ...` |
-| `inline` `block` `grid` | `display: ...` |
-
-**Flex / Grid**
-
-| Shorthand | CSS Property |
-|-----------|-------------|
-| `items` | `align-items` |
-| `justify` | `justify-content` |
-| `gap` | `gap` |
-| `wrap` | `flex-wrap` |
-| `grow` `shrink` `basis` | `flex-grow` / `-shrink` / `-basis` |
-| `cols` | `grid-template-columns` |
-
-Any unrecognized property name passes through as standard CSS (e.g. `border: "1px solid red"`, `transition: "all 0.2s"`).
-
-### Event Handlers
-
-```python
-let count = 0
-
-page {
-    button "Click me" {
-        on click {
-            count = count + 1
-        }
-    }
-}
-```
-
-Supported events: `click`, `input`, `change`, `submit`, `keydown`, `keyup`.
-
-Access the event target value with `event.value`.
-
-### Conditional & Loop Rendering
-
-```python
-page {
-    if show_header {
-        h1 "Welcome"
-    }
-
-    for item in items {
-        p "{item}"
-    }
-}
-```
-
----
-
-## Full App Example
-
-```python
-let count = 0
-
-fn get_label(n) {
-    if n == 0 { return "Click the button below" }
-    if n == 1 { return "Clicked 1 time" }
-    return "Clicked {n} times"
-}
-
-page {
-    style {
-        bg: "#0a0e17"
-        fg: "#e5e7eb"
-        font: "'Inter', sans-serif"
-    }
-
-    div {
-        style { pad: "40px" center maxw: "600px" mx: "auto" col gap: "16px" }
-
-        h1 "Counter: {count}" {
-            style { size: "2rem" weight: "700" }
-        }
-
-        p "{get_label(count)}" {
-            style { fg: "#9ca3af" }
-        }
-
-        button "Click me" {
-            style {
-                bg: "#f97316"
-                fg: "white"
-                pad: "12px 24px"
-                radius: "8px"
-                weight: "600"
-                pointer
-                border: "none"
-            }
-            on click {
-                count = count + 1
-            }
-        }
-    }
-}
-```
-
-```sh
-rustscript preview counter.rsx
-```
-
----
-
-## VS Code Extension
-
-The RustScript extension for VS Code adds first-class `.rsx` support:
-
-- **Syntax highlighting** for all RustScript constructs
-- **File icon** in the explorer and tabs
-- **Bracket matching** and auto-closing
-- **Comment toggling** (`Cmd+/` / `Ctrl+/`)
-
-### Install from Marketplace
-
-Search for **"RustScript"** in the VS Code Extensions tab, or run:
-
-```
-ext install Hansg123.rustscript
-```
-
-### Install from source
-
-The extension source is in the `rustscript-vscode/` directory. To package and install locally:
-
-```sh
-cd rustscript-vscode
-npx @vscode/vsce package
-code --install-extension rustscript-*.vsix
-```
-
----
-
-## Turing Completeness
-
-RustScript supports variables, conditionals, loops (while + for), recursion, lists, and string manipulation — making it Turing-complete. See `examples/turing_test.rsx` for a proof including Fibonacci, factorial, and FizzBuzz.
-
----
-
-## Building from Source
-
-**Prerequisites:** [Rust toolchain](https://rustup.rs)
+Until 0.2.0 is released, the installer fetches the older 0.1.1. To build this version from source:
 
 ```sh
 git clone https://github.com/hansdevs/rustscript
 cd rustscript
-make build      # build release binary
-make install    # install to ~/.cargo/bin
-make clean      # clean build artifacts
+rustup target add wasm32-unknown-unknown
+cargo install --path crates/cli
 ```
 
 ---
 
-## Architecture
+## A page with no Rust
 
-| Module | Role |
-|--------|------|
-| `main.rs` | CLI, import resolution, image inlining |
-| `lexer.rs` | Source to tokens |
-| `token.rs` | Token types, keywords, HTML tag list |
-| `parser.rs` | Recursive-descent parser (tokens to AST) |
-| `ast.rs` | AST type definitions |
-| `codegen.rs` | AST to self-contained HTML with embedded CSS/JS |
-| `interpreter.rs` | Tree-walking interpreter for `run` mode |
-| `server.rs` | Dev server with live reload for `serve` mode |
+```sh
+rustscript new hello --page
+rustscript dev hello
+```
 
-Zero external dependencies. ~3,500 lines of Rust.
+`hello/app.rsx`:
 
----
+```python
+import "app.css"
 
-## Built-in Functions
+let count = 0
 
-| Function | Description |
-|----------|-------------|
-| `print(args...)` | Print to stdout |
-| `len(x)` | Length of list or string |
-| `str(x)` | Convert to string |
-| `int(x)` | Convert to integer |
-| `float(x)` | Convert to float |
-| `push(list, val)` | Append to list |
-| `pop(list)` | Remove and return last item |
-| `range(n)` / `range(a, b)` | Generate integer list |
-| `type(x)` | Type name as string |
-| `abs(n)` | Absolute value |
-| `min(a, b)` | Minimum |
-| `max(a, b)` | Maximum |
+page {
+    main {
+        h1 "{count}"
 
-**String methods:** `.upper()`, `.lower()`, `.trim()`, `.contains(s)`, `.split(delim)`, `.length`
+        button "Add 1" {
+            on click { count += 1 }
+        }
+    }
+}
+```
 
-**List methods:** `.join(delim)`, `.length`
+Page-only apps run on a prebuilt runtime, so they need no Rust toolchain once `rustscript` is installed.
 
 ---
 
-## Version History
+## Rust behind the page
 
-### v0.1.1 — March 1, 2026
+```sh
+rustscript new counter
+cd counter
+rustscript dev
+```
 
-- **Local preview output** — `rustscript preview` now writes to `.rustscript/` alongside source files instead of the OS temp directory. Auto-generates `.gitignore` to keep build artifacts out of git.
-- **Compiler cleanup** — resolved all 14 clippy warnings, ran `cargo fmt`, converted module doc comments to inner docs.
-- **Deduplicated internals** — consolidated duplicate import resolver and browser-open logic into shared implementations.
-- **Rust 2024 idioms** — collapsed nested if-let chains using let-chains, replaced manual `div_ceil`, removed dead code.
-- **Version history on website** — added a version history section to the landing page with styled release cards.
+`src/lib.rs` is ordinary Rust inside one marked module:
 
-### v0.1.0 — February 28, 2026 · Original HackUSU Edition 🏆
+```rust
+#[rustscript::app("app.rsx")]
+pub mod counter {
+    pub struct State {
+        pub count: i64,
+        pub history: Vec<i64>,
+    }
 
-- Initial release.
-- Full compiler pipeline: lexer → parser → AST → codegen (HTML/CSS/JS).
-- Tree-walking interpreter for `run` mode.
-- Dev server with live reload (`serve` mode).
-- VS Code extension with syntax highlighting.
-- One-line installer for macOS (ARM + Intel) and Linux.
-- Image imports with auto base64 inlining.
-- Style shorthand system (40+ CSS shorthands).
-- Turing-complete language with functions, loops, lists, and string interpolation.
+    pub fn start() -> State {
+        State { count: 0, history: Vec::new() }
+    }
+
+    pub fn add(state: &mut State, amount: i64) {
+        state.count += amount;
+        state.history.push(state.count);
+    }
+
+    pub fn is_prime(number: i64) -> bool {
+        number > 1 && (2..number).take_while(|d| d * d <= number).all(|d| number % d != 0)
+    }
+}
+```
+
+`app.rsx` says what it takes from Rust and uses it:
+
+```python
+use rust { state, add, is_prime }
+
+page {
+    h1 "{state.count}"
+
+    if is_prime(state.count) {
+        p "prime"
+    }
+
+    button "Add 1" { on click { add(1) } }
+}
+```
+
+### How the two pieces fit
+
+| In the Rust module | What the page gets |
+|---|---|
+| `pub fn start() -> State` | the app's state, read as `state` |
+| `pub` fields of a `pub struct` | fields the page can read |
+| private fields | nothing: they stay in Rust |
+| `pub fn name(state: &mut State, ...)` | an action: it changes state and the page redraws |
+| `pub fn name(state: &State, ...)` | a query: it reads state |
+| any other `pub fn` | a plain function |
+
+Types that can cross: `i64` and the other integer types, `f64`, `bool`, `String`, `&str` parameters, `Vec<T>`, `Option<T>` and any `pub struct` in the module.
+
+The page cannot assign to `state`. It calls an action, Rust changes the state, and only the parts of the page that changed are touched.
+
+### The build checks the fit
+
+`cargo build` reads the page while it compiles the module. A mismatch fails the build and names both sides:
+
+```
+error: app.rsx:29:17: search() is called with 2 arguments, but the Rust function is search(query: str)
+   --> src/lib.rs:105:12
+    |
+105 |     pub fn search(state: &mut State, query: String) {
+    |            ^^^^^^
+
+error: app.rsx:49:33: Place has no field 'nmae'; its fields are: name, region, population
+  --> src/lib.rs:28:16
+   |
+28 |     pub struct Place {
+   |                ^^^^^
+```
+
+---
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `rustscript new <name> [--page]` | Start a project. `--page` makes one with no Rust. |
+| `rustscript dev [path] [-p port]` | Serve with live reload. `--open` opens a browser. |
+| `rustscript build [path] [-o dir]` | Build the web version into `dist/`. |
+| `rustscript run [path]` | Open the app in a native window. |
+| `rustscript check [path]` | Check the page without building. |
+| `rustscript shot <page> <png>` | Render a `.rsx` page to an image. `--size 800x600` sets the size. |
+
+A path is a `.rsx` file or a project folder, and defaults to the current folder.
+
+### Live reload
+
+| You edit | What happens |
+|---|---|
+| a `.rsx` or `.css` file | the page updates in place; Rust state and page variables are kept |
+| a `.rs` file or `Cargo.toml` | the Rust side is rebuilt and the app restarts |
+| the page so it no longer fits | the error appears over the page and clears when you fix it |
+
+---
+
+## The two runtimes
+
+### Browser
+
+`rustscript build` writes three files for a Rust-backed app:
+
+| File | Size in the `examples/search` demo |
+|---|---|
+| `index.html` | 4.4 KB, almost all of it the bridge |
+| `app.wasm` | 289 KB (106 KB with Brotli) |
+| `app.wasm.map` | 3 KB, your `.rsx` and `.css` files for the browser's developer tools |
+
+The bridge inside `index.html` is the one piece of JavaScript in the system, and it is the same for every app. Browsers give WebAssembly no way to touch the page directly, so the bridge forwards calls such as "create an element" and "set this text". It contains no application logic.
+
+In the developer tools' Sources panel the app shows up as `app.rsx`, `app.css` and `app.wasm`. The listing is for reading: breakpoints do not stop inside `.rsx` yet.
+
+### Native window
+
+`rustscript run` draws the same page with [Blitz](https://github.com/DioxusLabs/blitz): real HTML layout and real CSS, driven directly from Rust. There is no JavaScript engine in the process.
+
+Blitz is still a beta. On the native runtime today:
+
+- `click`, `input`, `keydown`, `keyup`, `focus` and `blur` are delivered.
+- `on change` fires as you type, the same as `on input`.
+- `event.checked` is always `false`.
+- Input placeholders are not drawn.
+
+---
+
+## Language
+
+```python
+let name = "World"                  # variables
+let items = [1, 2, 3]               # lists
+let person = { name: "Ada", age: 36 }   # records
+
+fn double(n) {                      # functions
+    return n * 2
+}
+
+if len(items) > 2 and not false {   # conditions
+    print("Hello, {name.upper()}!") # text with {expressions} inside
+}
+
+for item in items {                 # loops, with break and continue
+    if item == 2 { continue }
+    print(double(item))
+}
+```
+
+| | |
+|---|---|
+| Types | `int`, `float`, `str`, `bool`, `list`, `record`, `none` |
+| Arithmetic | `+ - * / %`; dividing two ints gives an int |
+| Comparison | `== != < > <= >=` |
+| Logic | `and`, `or`, `not` |
+| Assignment | `=`, `+=`, `-=`, `*=`, `/=`, also `list[i] = x` and `record.field = x` |
+| Functions | `print len str int float type range push pop slice keys abs min max round floor now copy` |
+| Text methods | `.upper() .lower() .trim() .contains(s) .starts_with(s) .ends_with(s) .replace(a, b) .split(s) .length` |
+| List methods | `.join(s) .contains(x) .length` |
+
+`push(list, x)` returns a new list and leaves the original alone. Negative indexes count from the end. `copy(text)` puts text on the clipboard.
+
+Imports:
+
+```python
+import "components/header.rsx"      # more code
+import "app.css"                    # a stylesheet
+import "images/logo.png"            # an image, available as the variable `logo`
+```
+
+---
+
+## Pages
+
+```python
+page {
+    style { bg: "#0b0b0f" fg: "#e8e6f2" }
+
+    div {
+        class: "card"
+        style { pad: "20px" radius: "4px" col gap: "8px" }
+
+        h1 "Title"
+        a "Docs" { href: "https://example.com" }
+
+        input {
+            value: "{draft}"
+            on input { draft = event.value }
+        }
+
+        for item in items {
+            p "{item}"
+        }
+
+        if len(items) == 0 {
+            p "Nothing yet"
+        }
+    }
+}
+```
+
+- **The page title** is `title: "..."` at the top of the `page` block. An `icon.png` next to the page becomes the tab icon.
+- **Attributes** are `name: value`. A `true` value sets the attribute and `false` leaves it off.
+- **Events** are `on click`, `on input`, `on change`, `on submit`, `on keydown`, `on keyup` and other DOM events. Inside a handler, `event.value`, `event.key` and `event.checked` describe what happened.
+- **Handlers inside a loop** see that row's loop variable.
+- **Styles** can live in a `.css` file, in a `style { }` block, or both. Values may contain `{expressions}`.
+
+Style shorthands:
+
+| Shorthand | CSS |
+|---|---|
+| `bg` `fg` | `background` `color` |
+| `size` `font` `weight` `lh` `align` `spacing` | font size, family, weight, line height, text align, letter spacing |
+| `pad` `pt` `pb` `pl` `pr` `px` `py` | padding |
+| `m` `mt` `mb` `ml` `mr` `mx` `my` | margin |
+| `w` `h` `minw` `maxw` `minh` `maxh` | sizing |
+| `radius` `shadow` | `border-radius` `box-shadow` |
+| `items` `justify` `gap` `wrap` `grow` `shrink` `basis` `cols` `rows` | flex and grid |
+
+Flags that take no value: `row`, `col`, `center`, `hidden`, `pointer`, `scroll`, `clip`, `nowrap`, `bold`, `italic`, `underline`, `strike`, `uppercase`, `lowercase`, `capitalize`, `fixed`, `absolute`, `relative`, `sticky`, `inline`, `block`, `grid`.
+
+Any other name is passed through as plain CSS, such as `border: "1px solid red"`.
+
+---
+
+## Example
+
+`examples/search` holds 100,000 rows in Rust and searches all of them on every keystroke.
+
+```sh
+rustscript dev examples/search          # in the browser
+rustscript run examples/search          # in a native window
+```
+
+On the development laptop a keystroke takes about 12 ms in Chrome, including the redraw.
+
+---
+
+## Inside the repository
+
+| Crate | Role |
+|---|---|
+| `crates/core` | The language: lexer, parser, checker, interpreter, page engine. No dependencies. |
+| `crates/macros` | `#[rustscript::app]`: reads the Rust module and checks the page against it. |
+| `crates/rustscript` | What an app depends on. Includes the WebAssembly backend. |
+| `crates/native` | The native runtime on Blitz. |
+| `crates/runtime` | The prebuilt WebAssembly runtime for page-only apps. |
+| `crates/cli` | The `rustscript` command. |
+| `website` | The project's own site, written in `.rsx` with a Rust module behind it. |
+
+```sh
+make test
+```
+
+---
+
+## Not there yet
+
+- Lists are matched from both ends, without keys, so a reordered list is redrawn row by row.
+- Components that take parameters.
+- A server side. Everything runs in the visitor's browser, so there is no database, no secret keys and no network calls.
+- Background Rust. Rust shares the one thread that draws the page, so a slow function freezes the page until it returns.
+- The crates are not on crates.io, and the release workflow has not been run for 0.2.
+- The VS Code extension highlights syntax only.
+
+---
+
+## Version history
+
+### 0.2.0, in development
+
+- Rebuilt as a Cargo workspace. The JavaScript generator is gone.
+- `.rsx` pairs with a Rust module through `#[rustscript::app]`, checked at compile time.
+- Two runtimes: WebAssembly in the browser and a native window with no JavaScript engine.
+- Pages update only what changed, so inputs keep their focus.
+- Errors carry the file, line and column.
+- `.css` imports, records, `break`, `continue`, `none`, `*=`, `/=`, negative indexes.
+- `rustscript new`, `dev`, `build`, `run`, `check` and `shot`.
+
+### 0.1.1, March 1, 2026
+
+- Local preview output, compiler cleanup, version history on the website.
+
+### 0.1.0, February 28, 2026, the original HackUSU edition
+
+- Initial release: compiler to HTML, CSS and JavaScript, terminal interpreter, dev server, VS Code extension.
 
 ---
 

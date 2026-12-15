@@ -8,6 +8,7 @@ Language support for [RustScript](https://github.com/hansdevs/rustscript) — a 
 - **File icon** in the explorer and tabs
 - **Bracket matching** and auto-closing
 - **Comment toggling** (`Cmd+/` / `Ctrl+/`)
+- **Its own colours** for `.rsx` files only: rust orange keywords, white elements, amber numbers. Other languages keep your theme.
 
 ## What is RustScript?
 

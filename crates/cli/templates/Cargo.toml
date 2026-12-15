@@ -1,0 +1,20 @@
+[package]
+name = "{name}"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "{name}"
+path = "src/main.rs"
+required-features = ["native"]
+
+[features]
+native = ["rustscript/native"]
+
+[dependencies]
+rustscript = {dependency}

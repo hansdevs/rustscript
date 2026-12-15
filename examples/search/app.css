@@ -1,0 +1,88 @@
+body {
+  background: #0b0b0f;
+  color: #e8e6f2;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px 20px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+h1 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.muted {
+  color: #8b8a99;
+}
+
+.search {
+  width: 100%;
+  padding: 10px 12px;
+  background: #121218;
+  color: inherit;
+  border: 1px solid #2a2a36;
+  border-radius: 4px;
+  font: inherit;
+  outline: none;
+}
+
+.search:focus {
+  border-color: #b0a4ff;
+}
+
+.status {
+  color: #b0a4ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.table {
+  border: 1px solid #2a2a36;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 0.8fr;
+  gap: 12px;
+  padding: 6px 12px;
+  border-top: 1px solid #1c1c26;
+}
+
+.row:hover {
+  background: #15151d;
+}
+
+.row.head {
+  border-top: none;
+  background: #121218;
+  color: #8b8a99;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.number {
+  text-align: right;
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  padding: 18px 12px;
+  color: #8b8a99;
+}
+
+.note {
+  font-size: 12px;
+}

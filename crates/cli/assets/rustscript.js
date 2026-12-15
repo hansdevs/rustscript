@@ -1,0 +1,125 @@
+(async () => {
+  const script = document.currentScript;
+
+  if (document.readyState === "loading") {
+    await new Promise((resolve) => document.addEventListener("DOMContentLoaded", resolve));
+  }
+
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const nodes = new Map([[0, document.body]]);
+  const stylesheet = document.head.appendChild(document.createElement("style"));
+
+  let next = 1;
+  let wasm;
+  let overlay;
+
+  const text = (pointer, length) => decoder.decode(new Uint8Array(wasm.memory.buffer, pointer, length));
+
+  const pass = (value) => {
+    const bytes = encoder.encode(value);
+    const pointer = wasm.rustscript_alloc(bytes.length);
+
+    new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+
+    return [pointer, bytes.length];
+  };
+
+  const keep = (node) => {
+    nodes.set(next, node);
+    return next++;
+  };
+
+  const assign = (node, name, value) => {
+    if (name === "value" && "value" in node) {
+      if (node.value !== value) node.value = value;
+    } else if (name === "checked" && "checked" in node) {
+      node.checked = true;
+    } else {
+      node.setAttribute(name, value);
+    }
+  };
+
+  const unassign = (node, name) => {
+    if (name === "value" && "value" in node) node.value = "";
+    if (name === "checked" && "checked" in node) node.checked = false;
+
+    node.removeAttribute(name);
+  };
+
+  const send = (node, name, event) => {
+    if (name === "submit") event.preventDefault();
+
+    const target = event.currentTarget;
+
+    wasm.rustscript_dispatch(
+      node,
+      ...pass(name),
+      ...pass(String(target.value ?? "")),
+      ...pass(event.key ?? ""),
+      target.checked ? 1 : 0,
+    );
+  };
+
+  const report = (message) => {
+    if (!message) return overlay?.remove();
+
+    overlay ??= document.createElement("pre");
+    overlay.textContent = message;
+    overlay.style.cssText =
+      "position:fixed;left:0;right:0;bottom:0;margin:0;padding:12px 16px;max-height:40vh;overflow:auto;" +
+      "background:#1b0d0d;color:#ff8a80;border-top:1px solid #ff8a80;font:13px/1.5 ui-monospace,monospace;" +
+      "white-space:pre-wrap;z-index:2147483647";
+
+    document.documentElement.appendChild(overlay);
+    console.error(message);
+  };
+
+  const imports = {
+    rustscript: {
+      create_element: (pointer, length) => keep(document.createElement(text(pointer, length))),
+      create_text: (pointer, length) => keep(document.createTextNode(text(pointer, length))),
+      set_text: (node, pointer, length) => (nodes.get(node).data = text(pointer, length)),
+      set_attribute: (node, name, nameLength, value, valueLength) =>
+        assign(nodes.get(node), text(name, nameLength), text(value, valueLength)),
+      remove_attribute: (node, pointer, length) => unassign(nodes.get(node), text(pointer, length)),
+      append: (parent, child) => nodes.get(parent).appendChild(nodes.get(child)),
+      insert_before: (parent, child, before) => nodes.get(parent).insertBefore(nodes.get(child), nodes.get(before)),
+      remove: (node) => {
+        nodes.get(node).remove();
+        nodes.delete(node);
+      },
+      forget: (node) => nodes.delete(node),
+      listen: (node, pointer, length) => {
+        const name = text(pointer, length);
+        nodes.get(node).addEventListener(name, (event) => send(node, name, event));
+      },
+      set_stylesheet: (pointer, length) => (stylesheet.textContent = text(pointer, length)),
+      set_title: (pointer, length) => (document.title = text(pointer, length)),
+      print: (pointer, length) => console.log(text(pointer, length)),
+      report: (pointer, length) => report(text(pointer, length)),
+      now: () => performance.now(),
+      copy: (pointer, length) => navigator.clipboard?.writeText(text(pointer, length)).catch(() => {}),
+    },
+  };
+
+  const load = async (url) => {
+    const response = await fetch(url, { cache: "no-store" });
+
+    if (response.ok) wasm.rustscript_load(...pass(await response.text()));
+  };
+
+  const { app, bundle, live } = script.dataset;
+
+  wasm = (await WebAssembly.instantiateStreaming(fetch(app), imports)).instance.exports;
+  wasm.rustscript_start();
+
+  if (bundle) await load(bundle);
+
+  if (live) {
+    const events = new EventSource(live);
+
+    events.addEventListener("page", () => load(bundle));
+    events.addEventListener("restart", () => location.reload());
+  }
+})();

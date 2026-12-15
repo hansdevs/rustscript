@@ -1,0 +1,45 @@
+body {
+  background: #14120f;
+  color: #ece7dc;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 64px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+h1 {
+  font-size: 64px;
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: #948d7f;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+button {
+  padding: 9px 14px;
+  background: #eb5221;
+  color: #14120f;
+  border: none;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.quiet {
+  background: transparent;
+  color: #948d7f;
+  border: 1px solid #2e2a23;
+}

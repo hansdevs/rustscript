@@ -1,0 +1,408 @@
+@import url("https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800;900&family=Overpass+Mono:wght@400;600&display=swap");
+
+:root {
+  --asphalt: #14120f;
+  --tar: #1b1915;
+  --seam: #2e2a23;
+  --paint: #ece7dc;
+  --worn: #948d7f;
+  --faded: #6c665b;
+  --sign: #eb5221;
+  --code: #ffc994;
+  --sans: "Overpass", system-ui, sans-serif;
+  --mono: "Overpass Mono", ui-monospace, monospace;
+}
+
+body {
+  background: var(--asphalt);
+  color: var(--paint);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+header,
+main,
+footer {
+  max-width: 760px;
+  margin: 0 auto;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+a {
+  color: var(--paint);
+  text-decoration: underline;
+  text-decoration-color: var(--sign);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  color: var(--sign);
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--sign);
+  outline-offset: 2px;
+}
+
+header {
+  padding-top: 36px;
+  padding-bottom: 24px;
+}
+
+header img {
+  display: block;
+  width: 128px;
+  height: 128px;
+  margin-left: -10px;
+}
+
+h1 {
+  font-size: 44px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.tagline {
+  font-size: 19px;
+  color: var(--worn);
+}
+
+header nav {
+  display: flex;
+  gap: 18px;
+  margin-top: 12px;
+}
+
+.contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin-top: 14px;
+  font-size: 14px;
+}
+
+section {
+  padding-top: 30px;
+}
+
+h2 {
+  padding-top: 16px;
+  border-top: 1px solid var(--seam);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+section p,
+section ul,
+.snippet,
+.live {
+  margin-top: 12px;
+}
+
+section .step {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 26px;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+h2 + .step {
+  margin-top: 14px;
+}
+
+.number {
+  font-family: var(--mono);
+  color: var(--sign);
+}
+
+ul {
+  padding-left: 20px;
+}
+
+li + li {
+  margin-top: 4px;
+}
+
+li::marker {
+  color: var(--sign);
+}
+
+code,
+.code {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+
+code {
+  color: var(--code);
+  font-size: 0.92em;
+  white-space: nowrap;
+}
+
+.snippet {
+  position: relative;
+  background: var(--tar);
+  border: 1px solid var(--seam);
+  border-radius: 4px;
+}
+
+.code {
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--seam) transparent;
+}
+
+button.copy {
+  position: absolute;
+  top: -11px;
+  right: 10px;
+  padding: 0 6px;
+  background: linear-gradient(var(--asphalt) 50%, var(--tar) 50%);
+  color: var(--worn);
+  border: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  opacity: 0;
+}
+
+.snippet:hover .copy,
+.sh .copy,
+.copy:focus-visible {
+  opacity: 1;
+}
+
+button.copy:hover {
+  background: linear-gradient(var(--asphalt) 50%, var(--tar) 50%);
+  color: var(--paint);
+}
+
+button.done,
+button.done:hover {
+  color: var(--sign);
+}
+
+@media (hover: none) {
+  button.copy {
+    opacity: 1;
+  }
+}
+
+.line {
+  min-height: 1.6em;
+}
+
+.comment {
+  color: #8f6248;
+  font-style: italic;
+}
+
+.declaration {
+  color: #ff4500;
+  font-weight: 600;
+}
+
+.flow {
+  color: #ff7a1a;
+}
+
+.page,
+.boolean {
+  color: #ffc21a;
+  font-weight: 600;
+}
+
+.tag,
+.function {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.attribute {
+  color: #ffa466;
+  font-style: italic;
+}
+
+.property {
+  color: #ffa466;
+}
+
+.flag {
+  color: #ffc21a;
+  font-style: italic;
+}
+
+.string {
+  color: #ffc994;
+}
+
+.escape {
+  color: #ff9248;
+}
+
+.brace {
+  color: #ff4500;
+  font-weight: 600;
+}
+
+.number {
+  color: #ffb347;
+}
+
+.builtin {
+  color: #ffd0a8;
+}
+
+.call {
+  color: #fff1e0;
+}
+
+.operator {
+  color: #ff6a2b;
+}
+
+.variable {
+  color: #f3e7da;
+}
+
+.separator {
+  color: #b08663;
+}
+
+.bracket {
+  color: #d9a273;
+}
+
+.shared {
+  text-decoration: underline;
+  text-decoration-color: #ff4500;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.release {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 22px;
+  padding: 8px 14px 8px 8px;
+  background: var(--tar);
+  border: 1px solid var(--seam);
+  border-radius: 4px;
+}
+
+.release img {
+  width: 52px;
+  height: 30px;
+  object-fit: cover;
+}
+
+.release .worn {
+  margin-left: auto;
+}
+
+.version {
+  font-family: var(--mono);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--sign);
+}
+
+.worn {
+  color: var(--worn);
+}
+
+.live {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--seam);
+  border-radius: 4px;
+}
+
+.live p {
+  margin-top: 0;
+}
+
+.count {
+  font-size: 64px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button {
+  padding: 8px 12px;
+  background: var(--sign);
+  color: var(--asphalt);
+  border: 1px solid var(--sign);
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--paint);
+  border-color: var(--paint);
+}
+
+button.quiet {
+  background: transparent;
+  color: var(--worn);
+  border-color: var(--seam);
+}
+
+button.quiet:hover {
+  color: var(--paint);
+  border-color: var(--paint);
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 24px;
+  margin-top: 40px;
+  padding-top: 18px;
+  padding-bottom: 48px;
+  border-top: 1px solid var(--seam);
+  color: var(--worn);
+  font-size: 14px;
+}
+
+.github {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.github img {
+  width: 16px;
+  height: 16px;
+}
+
+.colophon {
+  flex-basis: 100%;
+}

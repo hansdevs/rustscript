@@ -1,32 +1,18 @@
-.PHONY: build release clean install
+.PHONY: build install test site clean
 
-# Default: build for the current platform (release mode)
 build:
-	cd rustscript && cargo build --release
+	cargo build --release --package rustscript-cli
 
-# Install to ~/.cargo/bin (or override with INSTALL_DIR)
-INSTALL_DIR ?= $(HOME)/.cargo/bin
-install: build
-	@mkdir -p $(INSTALL_DIR)
-	cp rustscript/target/release/rustscript $(INSTALL_DIR)/rustscript
-	@echo "Installed to $(INSTALL_DIR)/rustscript"
+install:
+	cargo install --path crates/cli
 
-# Build for all release platforms (requires cross-compilation targets installed)
-TARGETS = x86_64-apple-darwin aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc
+test:
+	cargo test --package rustscript-core --package rustscript
+	cargo test --release --package rustscript-native
+	cargo test --release --package search --features native
 
-release:
-	@mkdir -p dist
-	@for target in $(TARGETS); do \
-		echo "Building $$target..."; \
-		cd rustscript && cargo build --release --target $$target && cd ..; \
-		case $$target in \
-			*windows*) cp rustscript/target/$$target/release/rustscript.exe dist/rustscript-$$(echo $$target | sed 's/-unknown-linux-gnu//' | sed 's/-apple-darwin//' | sed 's/-pc-windows-msvc//').exe ;; \
-			*darwin*)  bn=$$(echo $$target | sed 's/-unknown//;s/-pc//'); cp rustscript/target/$$target/release/rustscript dist/rustscript-darwin-$$(echo $$target | cut -d- -f1) ;; \
-			*linux*)   cp rustscript/target/$$target/release/rustscript dist/rustscript-linux-$$(echo $$target | cut -d- -f1) ;; \
-		esac; \
-	done
-	@echo "Binaries in dist/"
+site: build
+	./target/release/rustscript build website --output .
 
 clean:
-	cd rustscript && cargo clean
-	rm -rf dist
+	cargo clean

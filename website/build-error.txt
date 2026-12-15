@@ -1,0 +1,11 @@
+error: app.rsx:14:19: State has no field 'cout'; its fields are: count, history
+ --> src/lib.rs:3:16
+  |
+3 |     pub struct State {
+  |                ^^^^^
+
+error: app.rsx:19:41: add() is called with 2 arguments, but the Rust function is add(amount: int)
+  --> src/lib.rs:15:12
+   |
+15 |     pub fn add(state: &mut State, amount: i64) {
+   |            ^^^

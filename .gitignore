@@ -1,15 +1,13 @@
 # Build artifacts
-rustscript/target/
+/target/
+examples/*/dist/
+website/dist/
 
 # OS files
 .DS_Store
 *.swp
 *.swo
 
-# Generated HTML output (except Pages root)
-*.html
-!index.html
-!compiler/index.html
 /test.rsx
 .rustscript-*.log
 .rustscript-*.json

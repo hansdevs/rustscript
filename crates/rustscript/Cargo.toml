@@ -1,0 +1,22 @@
+[package]
+name = "rustscript"
+description = "Write the page in .rsx and the logic in Rust: one WebAssembly file for the web, one native window with no JavaScript engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+native = ["dep:rustscript-native"]
+
+[dependencies]
+rustscript-core = { workspace = true }
+rustscript-macros = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rustscript-native = { workspace = true, optional = true }
+
+[dev-dependencies]
+rustscript-core = { workspace = true }

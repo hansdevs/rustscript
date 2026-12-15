@@ -1,0 +1,10 @@
+[package]
+name = "rustscript-core"
+description = "The RustScript language: parser, checker, interpreter and page engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]

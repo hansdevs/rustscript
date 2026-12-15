@@ -1,0 +1,18 @@
+[package]
+name = "rustscript-native"
+description = "The RustScript native runtime: real HTML and CSS rendering with no JavaScript engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+rustscript-core = { workspace = true }
+blitz-dom = "=0.3.0-beta.7"
+blitz-traits = "=0.3.0-beta.7"
+blitz-paint = "=0.3.0-beta.7"
+blitz-shell = { version = "=0.3.0-beta.7", default-features = false }
+anyrender = "0.16.0"
+anyrender_vello_cpu = { version = "0.20.0", features = ["softbuffer_window_renderer"] }
+png = "0.18"

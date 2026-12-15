@@ -1,0 +1,14 @@
+[package]
+name = "rustscript-runtime"
+description = "The prebuilt WebAssembly runtime for pages written only in .rsx"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rustscript = { workspace = true }

@@ -1,0 +1,19 @@
+[package]
+name = "search"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "search"
+path = "src/main.rs"
+required-features = ["native"]
+
+[features]
+native = ["rustscript/native"]
+
+[dependencies]
+rustscript = { workspace = true }

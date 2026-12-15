@@ -2,22 +2,55 @@
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "RustScript",
   "scopeName": "source.rustscript",
-  "fileTypes": ["rsx"],
+  "fileTypes": [
+    "rsx"
+  ],
   "patterns": [
-    { "include": "#comments" },
-    { "include": "#strings" },
-    { "include": "#numbers" },
-    { "include": "#keywords" },
-    { "include": "#control" },
-    { "include": "#page-keywords" },
-    { "include": "#style-shorthands" },
-    { "include": "#html-tags" },
-    { "include": "#builtins" },
-    { "include": "#functions" },
-    { "include": "#operators" },
-    { "include": "#variables" },
-    { "include": "#booleans" },
-    { "include": "#punctuation" }
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#booleans"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#control"
+    },
+    {
+      "include": "#page-keywords"
+    },
+    {
+      "include": "#style-shorthands"
+    },
+    {
+      "include": "#html-tags"
+    },
+    {
+      "include": "#attributes"
+    },
+    {
+      "include": "#builtins"
+    },
+    {
+      "include": "#functions"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#variables"
+    },
+    {
+      "include": "#punctuation"
+    }
   ],
   "repository": {
     "comments": {
@@ -44,16 +77,28 @@
               "begin": "\\{",
               "end": "\\}",
               "beginCaptures": {
-                "0": { "name": "punctuation.definition.interpolation.begin.rustscript" }
+                "0": {
+                  "name": "punctuation.definition.interpolation.begin.rustscript"
+                }
               },
               "endCaptures": {
-                "0": { "name": "punctuation.definition.interpolation.end.rustscript" }
+                "0": {
+                  "name": "punctuation.definition.interpolation.end.rustscript"
+                }
               },
               "patterns": [
-                { "include": "#variables" },
-                { "include": "#numbers" },
-                { "include": "#operators" },
-                { "include": "#builtins" }
+                {
+                  "include": "#variables"
+                },
+                {
+                  "include": "#numbers"
+                },
+                {
+                  "include": "#operators"
+                },
+                {
+                  "include": "#builtins"
+                }
               ]
             }
           ]
@@ -76,7 +121,7 @@
       "patterns": [
         {
           "name": "constant.language.boolean.rustscript",
-          "match": "\\b(true|false)\\b"
+          "match": "\\b(true|false|none)\\b"
         }
       ]
     },
@@ -84,11 +129,11 @@
       "patterns": [
         {
           "name": "keyword.declaration.rustscript",
-          "match": "\\b(let|fn|import)\\b"
+          "match": "\\b(let|fn|import|use|rust)\\b"
         },
         {
           "name": "keyword.control.rustscript",
-          "match": "\\b(return)\\b"
+          "match": "\\b(return|break|continue)\\b"
         }
       ]
     },
@@ -108,7 +153,7 @@
       "patterns": [
         {
           "name": "keyword.other.page.rustscript",
-          "match": "\\b(page|style|on)\\b"
+          "match": "\\b(page|style|on)\\b(?!\\s*:)"
         }
       ]
     },
@@ -130,7 +175,7 @@
       "patterns": [
         {
           "name": "entity.name.tag.rustscript",
-          "match": "\\b(div|span|p|a|h1|h2|h3|h4|h5|h6|button|input|textarea|select|option|label|form|img|br|hr|ul|ol|li|table|tr|td|th|header|footer|nav|section|main|article|aside|video|audio|canvas|text)\\b"
+          "match": "\\b(blockquote|figcaption|textarea|article|details|section|summary|button|canvas|dialog|figure|footer|header|option|select|strong|aside|audio|input|label|small|table|tbody|tfoot|thead|video|code|form|main|span|text|div|img|nav|pre|br|em|h1|h2|h3|h4|h5|h6|hr|li|ol|td|th|tr|ul|a|b|i|p|u)\\b(?!\\s*[:(=.])"
         }
       ]
     },
@@ -138,7 +183,7 @@
       "patterns": [
         {
           "name": "support.function.builtin.rustscript",
-          "match": "\\b(print|len|str|int|float|type|range|push|pop|abs|min|max)\\b(?=\\s*\\()"
+          "match": "\\b(print|len|str|int|float|type|range|push|pop|slice|keys|abs|min|max|round|floor|now|copy)\\b(?=\\s*\\()"
         }
       ]
     },
@@ -147,8 +192,12 @@
         {
           "match": "\\b(fn)\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
           "captures": {
-            "1": { "name": "keyword.declaration.rustscript" },
-            "2": { "name": "entity.name.function.rustscript" }
+            "1": {
+              "name": "keyword.declaration.rustscript"
+            },
+            "2": {
+              "name": "entity.name.function.rustscript"
+            }
           }
         },
         {
@@ -194,6 +243,14 @@
         {
           "name": "punctuation.accessor.rustscript",
           "match": "\\."
+        }
+      ]
+    },
+    "attributes": {
+      "patterns": [
+        {
+          "name": "entity.other.attribute-name.rustscript",
+          "match": "\\b[a-zA-Z_][a-zA-Z0-9_]*(?:-[a-zA-Z0-9_]+)*(?=\\s*:)"
         }
       ]
     }

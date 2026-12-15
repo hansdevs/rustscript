@@ -1,0 +1,20 @@
+[package]
+name = "rustscript-cli"
+description = "The rustscript command: new, dev, build, run and check"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "rustscript"
+path = "src/main.rs"
+
+[features]
+default = ["native"]
+native = ["dep:rustscript-native"]
+
+[dependencies]
+rustscript-core = { workspace = true }
+rustscript-native = { workspace = true, optional = true }
