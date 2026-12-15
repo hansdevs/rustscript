@@ -13,6 +13,7 @@
   let next = 1;
   let wasm;
   let overlay;
+  let emit;
 
   const text = (pointer, length) => decoder.decode(new Uint8Array(wasm.memory.buffer, pointer, length));
 
@@ -52,13 +53,7 @@
 
     const target = event.currentTarget;
 
-    wasm.rustscript_dispatch(
-      node,
-      ...pass(name),
-      ...pass(String(target.value ?? "")),
-      ...pass(event.key ?? ""),
-      target.checked ? 1 : 0,
-    );
+    emit(node, name, String(target.value ?? ""), event.key ?? "", target.checked ? 1 : 0);
   };
 
   const report = (message) => {
@@ -109,7 +104,54 @@
     if (response.ok) wasm.rustscript_load(...pass(await response.text()));
   };
 
-  const { app, bundle, live } = script.dataset;
+  const { app, bundle, live, server } = script.dataset;
+
+  if (server) {
+    let session;
+    let queue = Promise.resolve();
+
+    const apply = {
+      session: (id) => (session = id),
+      element: (id, tag) => nodes.set(id, document.createElement(tag)),
+      text: (id, value) => nodes.set(id, document.createTextNode(value)),
+      set_text: (id, value) => (nodes.get(id).data = value),
+      set_attribute: (id, name, value) => assign(nodes.get(id), name, value),
+      remove_attribute: (id, name) => unassign(nodes.get(id), name),
+      append: (parent, child) => nodes.get(parent).appendChild(nodes.get(child)),
+      insert_before: (parent, child, before) => nodes.get(parent).insertBefore(nodes.get(child), nodes.get(before)),
+      remove: (id) => {
+        nodes.get(id).remove();
+        nodes.delete(id);
+      },
+      forget: (id) => nodes.delete(id),
+      listen: (id, name) => nodes.get(id).addEventListener(name, (event) => send(id, name, event)),
+      stylesheet: (css) => (stylesheet.textContent = css),
+      title: (title) => (document.title = title),
+      copy: (value) => navigator.clipboard?.writeText(value).catch(() => {}),
+      report,
+    };
+
+    const ask = async (path, body) => {
+      const response = await fetch(`${server}/${path}`, { method: "POST", body });
+
+      if (response.status === 410) return location.reload();
+      if (!response.ok) return report(await response.text());
+
+      for (const [name, ...parts] of await response.json()) apply[name](...parts);
+    };
+
+    const call = (path, body) =>
+      (queue = queue.then(() => ask(path, body)).catch(() => report("The server cannot be reached.")));
+
+    emit = (node, name, value, key, checked) => call("event", [session, node, name, key, checked, value].join("\n"));
+
+    addEventListener("pagehide", () => navigator.sendBeacon(`${server}/leave`, session));
+
+    return call("join", "");
+  }
+
+  emit = (node, name, value, key, checked) =>
+    wasm.rustscript_dispatch(node, ...pass(name), ...pass(value), ...pass(key), checked);
 
   wasm = (await WebAssembly.instantiateStreaming(fetch(app), imports)).instance.exports;
   wasm.rustscript_start();

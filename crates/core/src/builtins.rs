@@ -3,10 +3,13 @@ use std::rc::Rc;
 use crate::contract::Type;
 use crate::value::Value;
 
+pub type Called = Box<dyn FnMut(&str, &[Value])>;
+
 pub struct Hooks {
     pub print: Box<dyn FnMut(&str)>,
     pub now: Box<dyn Fn() -> f64>,
     pub copy: Box<dyn FnMut(&str)>,
+    pub called: Option<Called>,
 }
 
 impl Default for Hooks {
@@ -15,6 +18,7 @@ impl Default for Hooks {
             print: Box::new(|line| println!("{line}")),
             now: Box::new(|| 0.0),
             copy: Box::new(|_| {}),
+            called: None,
         }
     }
 }

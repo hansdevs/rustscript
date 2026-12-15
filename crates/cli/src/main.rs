@@ -26,6 +26,12 @@ fn main() -> ExitCode {
         Command::Build { path, output } => site::build(&path, output.as_deref()),
         Command::Dev { path, port, open } => dev::run(&path, port, open),
         Command::Run { path } => project::Project::open(&path).and_then(|project| project.run()),
+        Command::Serve {
+            path,
+            port,
+            memory,
+            cores,
+        } => project::Project::open(&path).and_then(|project| project.serve(port, memory, cores)),
         Command::Shot { path, output, size } => project::shot(&path, &output, size),
     };
 

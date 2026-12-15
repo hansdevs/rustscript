@@ -385,3 +385,40 @@ fn copy_puts_text_on_the_clipboard() {
     assert_eq!(session.copied(), ["rustscript dev"]);
     assert_eq!(session.html(), "<p>Copied</p><button>Copy</button>");
 }
+
+#[test]
+fn a_page_can_be_sent_as_messages() {
+    let bundle = Bundle::single(
+        "app.rsx",
+        r#"
+        let count = 0
+        page {
+            button "Add \"one\"" { on click { count += 1 } }
+            p "{count}"
+        }
+        "#,
+    );
+
+    let mut app = rustscript_core::App::from_bundle(&bundle, Host::new()).unwrap();
+    let mut dom = rustscript_core::RemoteDom::new();
+
+    app.start(&mut dom).unwrap();
+
+    let first = dom.take();
+
+    assert!(first.starts_with("[[\"stylesheet\","));
+    assert!(first.contains("[\"element\",1,\"button\"]"));
+    assert!(first.contains("\"Add \\\"one\\\"\""));
+    assert!(first.contains("[\"listen\",1,\"click\"]"));
+
+    app.dispatch(
+        &mut dom,
+        rustscript_core::NodeId(1),
+        "click",
+        &rustscript_core::EventData::default(),
+    )
+    .unwrap();
+
+    assert_eq!(dom.take(), "[[\"set_text\",4,\"1\"]]");
+    assert_eq!(dom.take(), "[]");
+}

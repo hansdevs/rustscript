@@ -37,6 +37,7 @@ impl Session {
             print: Box::new(move |line| sink.borrow_mut().push(line.to_string())),
             now: Box::new(|| 0.0),
             copy: Box::new(move |text| clipboard.borrow_mut().push(text.to_string())),
+            called: None,
         });
 
         let mut dom = MemoryDom::new();

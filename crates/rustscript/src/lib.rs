@@ -7,11 +7,35 @@ pub use rustscript_macros::app;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod server;
+
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 mod native;
 
+#[cfg(not(target_arch = "wasm32"))]
+#[global_allocator]
+static METER: server::Meter = server::Meter;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn run(build: fn() -> App, title: &str) -> std::process::ExitCode {
+    if std::env::var_os("RUSTSCRIPT_SERVER").is_some() {
+        return server::serve(build, title);
+    }
+
+    window(build, title)
+}
+
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
-pub use native::run;
+fn window(build: fn() -> App, title: &str) -> std::process::ExitCode {
+    native::open(build(), title)
+}
+
+#[cfg(all(not(feature = "native"), not(target_arch = "wasm32")))]
+fn window(_build: fn() -> App, _title: &str) -> std::process::ExitCode {
+    eprintln!("this app was built without the window; start it with: rustscript run");
+    std::process::ExitCode::FAILURE
+}
 
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 pub use rustscript_native::{Headless, Size};

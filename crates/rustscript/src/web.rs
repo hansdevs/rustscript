@@ -116,6 +116,7 @@ fn hooks() -> Hooks {
         print: Box::new(|line| unsafe { bridge::print(line.as_ptr(), line.len()) }),
         now: Box::new(|| unsafe { bridge::now() }),
         copy: Box::new(|text| unsafe { bridge::copy(text.as_ptr(), text.len()) }),
+        called: None,
     }
 }
 

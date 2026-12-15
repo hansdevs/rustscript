@@ -11,6 +11,7 @@ pub mod lexer;
 pub mod memory;
 pub mod mount;
 pub mod parser;
+pub mod remote;
 pub mod render;
 pub mod source;
 pub mod style;
@@ -25,5 +26,6 @@ pub use contract::{Contract, Field, FunctionKind, RecordSchema, STATE, Signature
 pub use dom::{Dom, EventData, NodeId};
 pub use host::{Host, HostResult, expect_arguments};
 pub use memory::MemoryDom;
+pub use remote::RemoteDom;
 pub use source::Diagnostic;
 pub use value::{FromValue, Record, ToValue, Typed, Value};

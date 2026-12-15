@@ -191,7 +191,7 @@ If the page and the Rust stop agreeing, the build stops and tells you where, in 
 
 ## JavaScript
 You do not write any, and none is made from your code.
-Browsers will not let WebAssembly touch the page without some, so about 4 KB of it ships inside the page. It is the same 4 KB for every app.
+Browsers will not let WebAssembly touch the page without some, so about 6 KB of it ships inside the page. It is the same 6 KB for every app.
 
 ## Without a browser
 The same app opens in a normal window. No browser and no JavaScript engine are involved.
@@ -199,6 +199,21 @@ The same app opens in a normal window. No browser and no JavaScript engine are i
 rustscript run
 ```
 This side is newer than the browser side, and it shows in places.
+
+## On a server
+The same app can run on a server. The Rust stays there, where it can reach files, a database or a secret key, and each visitor's browser only gets the page.
+```sh
+rustscript run server
+```
+Every Rust function a visitor sets off is logged as it happens.
+```text
+    11.7s  visitor 2   click   add(1)  58µs  0.1 MiB
+    12.1s  visitor 2   click   reset()  66µs  0.1 MiB
+```
+Add `r4` to cap its memory at 4 GiB and `c4` to keep it to 4 cores.
+```sh
+rustscript run server r4 c4
+```
 
 ## Live reload
 Save a `.rsx` or `.css` file and the page updates where it stands, without losing what you typed. Save a `.rs` file and the Rust is rebuilt.
@@ -245,13 +260,14 @@ These are all the commands. Each takes a folder or a `.rsx` file, and uses the f
 - `rustscript new <name>` starts a project.
 - `rustscript dev` serves it and reloads as you save.
 - `rustscript run` opens it in a normal window, with no browser.
+- `rustscript run server` runs the Rust on your machine instead of in the browser, and logs every call.
 - `rustscript build` writes the finished web version into `dist`.
 - `rustscript check` looks for mistakes without building anything.
 - `rustscript shot <page> <png>` draws a page into an image.
 
 ## Not there yet
 - Version 0.2 is not tagged, and the crates are not on crates.io.
-- Everything runs in the visitor's browser. There is no server side yet, so no database, no secret keys and no network calls.
+- `run server` is new. It has no live reload, answers on this machine only, and cannot change a page until its visitor does something.
 - Rust shares the one thread that draws the page, so a slow function freezes the page until it returns.
 - Components that take parameters.
 - A reordered list is redrawn row by row, because rows have no keys.

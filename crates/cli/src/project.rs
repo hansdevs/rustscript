@@ -244,6 +244,37 @@ impl Project {
         }
     }
 
+    pub fn serve(&self, port: u16, memory: Option<u64>, cores: Option<usize>) -> Result<(), String> {
+        if matches!(self.kind, Kind::Page) {
+            return Err(
+                "run server needs Rust behind the page; start one with: rustscript new <name>".to_string(),
+            );
+        }
+
+        let shell = std::env::temp_dir().join(format!("rustscript-server-{}.html", std::process::id()));
+
+        fs::write(&shell, crate::site::server_index(self))
+            .map_err(|error| format!("cannot write '{}': {error}", shell.display()))?;
+
+        let mut cargo = self.cargo();
+
+        cargo
+            .args(["run", "--release", "--quiet"])
+            .env("RUSTSCRIPT_SERVER", "1")
+            .env("RUSTSCRIPT_PORT", port.to_string())
+            .env("RUSTSCRIPT_SHELL", &shell);
+
+        if let Some(memory) = memory {
+            cargo.env("RUSTSCRIPT_MEMORY", memory.to_string());
+        }
+
+        if let Some(cores) = cores {
+            cargo.env("RUSTSCRIPT_CORES", cores.to_string());
+        }
+
+        finish(&mut cargo, "cargo run")
+    }
+
     #[cfg(feature = "native")]
     fn open_window(&self) -> Result<(), String> {
         let app = self.app()?;

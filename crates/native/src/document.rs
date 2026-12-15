@@ -27,6 +27,7 @@ fn hooks(clipboard: Clipboard) -> Hooks {
         print: Box::new(|line| println!("{line}")),
         now: Box::new(move || started.elapsed().as_secs_f64() * 1000.0),
         copy: Box::new(move |text| *clipboard.borrow_mut() = Some(text.to_string())),
+        called: None,
     }
 }
 

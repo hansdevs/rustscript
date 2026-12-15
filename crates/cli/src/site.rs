@@ -34,6 +34,14 @@ pub fn index(project: &Project, bundle: bool, live: bool) -> String {
     let bundle = if bundle { " data-bundle=\"app.bundle\"" } else { "" };
     let live = if live { " data-live=\"events\"" } else { "" };
 
+    shell(project, &format!("data-app=\"app.wasm\"{bundle}{live}"))
+}
+
+pub fn server_index(project: &Project) -> String {
+    shell(project, "data-server=\"rustscript\"")
+}
+
+fn shell(project: &Project, settings: &str) -> String {
     format!(
         "<!doctype html>\n\
          <html lang=\"en\">\n\
@@ -42,7 +50,7 @@ pub fn index(project: &Project, bundle: bool, live: bool) -> String {
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <title>{}</title>\n\
          <link rel=\"icon\" href=\"{}\">\n\
-         <script data-app=\"app.wasm\"{bundle}{live}>\n{BRIDGE}</script>\n\
+         <script {settings}>\n{BRIDGE}</script>\n\
          </head>\n\
          <body></body>\n\
          </html>\n",

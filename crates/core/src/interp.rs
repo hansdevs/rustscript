@@ -396,6 +396,10 @@ impl Interpreter {
 
             if called.changed_state {
                 self.sync_state();
+
+                if let Some(report) = self.hooks.called.as_mut() {
+                    report(name, &arguments);
+                }
             }
 
             return Ok(called.value);

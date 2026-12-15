@@ -334,7 +334,7 @@ make test
 
 - Lists are matched from both ends, without keys, so a reordered list is redrawn row by row.
 - Components that take parameters.
-- A server side. Everything runs in the visitor's browser, so there is no database, no secret keys and no network calls.
+- A finished server side. `rustscript run server` runs the Rust on your machine and logs every call, but it has no live reload, answers on this machine only, and cannot change a page until its visitor does something.
 - Background Rust. Rust shares the one thread that draws the page, so a slow function freezes the page until it returns.
 - The crates are not on crates.io, and the release workflow has not been run for 0.2.
 - The VS Code extension highlights syntax only.

@@ -6,6 +6,7 @@ Usage:
   rustscript dev [path] [-p port]    Serve with live reload (add --open to open a browser)
   rustscript build [path] [-o dir]   Build the web version into dist/
   rustscript run [path]              Open the app in a native window, with no browser
+  rustscript run server [path]       Run the Rust on a server and log every call (r4 c4 caps memory at 4 GiB and cores at 4)
   rustscript check [path]            Check the page without building it
   rustscript shot <page> <png>       Render a .rsx page to an image (--size 800x600)
 
@@ -35,6 +36,12 @@ pub enum Command {
     },
     Run {
         path: String,
+    },
+    Serve {
+        path: String,
+        port: u16,
+        memory: Option<u64>,
+        cores: Option<usize>,
     },
     Shot {
         path: String,
@@ -98,6 +105,39 @@ fn size(text: Option<String>) -> Result<(u32, u32), String> {
         .ok_or_else(|| format!("'{text}' is not a size; write it like 800x600"))
 }
 
+fn limit(word: &str, letter: char) -> Option<u64> {
+    let amount = word.strip_prefix(letter)?;
+
+    amount.strip_prefix('-').unwrap_or(amount).parse().ok()
+}
+
+fn run(words: Vec<String>, given_port: Option<String>) -> Result<Command, String> {
+    let here = || ".".to_string();
+
+    if words.first().map(String::as_str) != Some("server") {
+        return Ok(Command::Run {
+            path: words.into_iter().next().unwrap_or_else(here),
+        });
+    }
+
+    let words = &words[1..];
+    let is_limit = |word: &&String| limit(word, 'r').or(limit(word, 'c')).is_some();
+
+    Ok(Command::Serve {
+        path: words
+            .iter()
+            .find(|word| !is_limit(word))
+            .cloned()
+            .unwrap_or_else(here),
+        port: port(given_port)?,
+        memory: words.iter().find_map(|word| limit(word, 'r')),
+        cores: words
+            .iter()
+            .find_map(|word| limit(word, 'c'))
+            .map(|cores| cores as usize),
+    })
+}
+
 pub fn parse(arguments: Vec<String>) -> Result<Command, String> {
     let mut arguments = split(arguments)?;
 
@@ -141,7 +181,7 @@ pub fn parse(arguments: Vec<String>) -> Result<Command, String> {
             port: port(arguments.port)?,
             open,
         },
-        "run" => Command::Run { path: path() },
+        "run" => run(positional.collect(), arguments.port)?,
         "shot" => Command::Shot {
             path: positional
                 .next()
