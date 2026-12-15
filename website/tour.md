@@ -376,7 +376,7 @@ These are all the commands. Each takes a folder or a `.rsx` file, and uses the f
 `dev` and `run server` use port 8080. If it is taken they move up to the next free one, and `-p 3000` asks for a different port.
 
 ## Not there yet
-- Version 0.2 is not tagged, and the crates are not on crates.io.
+- The library is not on crates.io. New projects get it from GitHub.
 - Running on a server is new. It has no live reload, and a slow Rust function holds up the other visitors on its core.
 - Cookies are not yet marked for HTTPS only.
 - Timers do not run in the native window.
@@ -387,7 +387,7 @@ These are all the commands. Each takes a folder or a `.rsx` file, and uses the f
 
 
 ## Version history
-### v0.2.0 | In development
+### v0.2.0 | December 15, 2026
 - Rebuilt from scratch as the front end for Rust. The JavaScript generator is gone.
 - A `.rsx` page pairs with a Rust module, and the build checks one against the other.
 - Runs in the browser as WebAssembly, or in a normal window with no JavaScript engine.

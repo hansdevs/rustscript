@@ -10,8 +10,6 @@ lib.rs   ─┘                      └─▶  native:   one window, real CSS, 
 
 You never write JavaScript or HTML, and none is generated from your code.
 
-> **Status:** this is the 0.2 line on the `next` branch. It is not tagged or published yet, so install it from source.
-
 ---
 
 ## Install
@@ -337,7 +335,7 @@ make test
 - Components that take parameters.
 - A finished server side. `rustscript run server` runs the Rust on your machine and logs every call, and `rustscript::axum::router` puts the app inside an axum server next to your own routes. It has no live reload, and a slow Rust function holds up the other visitors on its core.
 - Background Rust. Rust shares the one thread that draws the page, so a slow function freezes the page until it returns.
-- The crates are not on crates.io, and the release workflow has not been run for 0.2.
+- The library is not on crates.io. New projects get it from GitHub.
 - The VS Code extension highlights syntax only.
 
 ---
