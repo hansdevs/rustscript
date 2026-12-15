@@ -158,6 +158,7 @@ error: app.rsx:49:33: Place has no field 'nmae'; its fields are: name, region, p
 | `rustscript dev [path] [-p port]` | Serve with live reload. `--open` opens a browser. |
 | `rustscript build [path] [-o dir]` | Build the web version into `dist/`. |
 | `rustscript run [path]` | Open the app in a native window. |
+| `rustscript run server [path] [r4] [c4]` | Run the app on a server and log every call. `r4` caps memory at 4 GiB, `c4` caps cores at 4. |
 | `rustscript check [path]` | Check the page without building. |
 | `rustscript shot <page> <png>` | Render a `.rsx` page to an image. `--size 800x600` sets the size. |
 

@@ -201,28 +201,49 @@ rustscript run
 This side is newer than the browser side, and it shows in places.
 
 ## On a server
-The same app can run on a server. The Rust stays there, where it can reach files, a database or a secret key, and each visitor's browser only gets the page.
+The same app can run on a server instead of in the browser. Nothing in the `.rsx` or the Rust changes.
 ```sh
 rustscript run server
 ```
-Every Rust function a visitor sets off is logged as it happens.
+Each visitor gets their own copy of the state, kept on the server. A click travels to the server, your Rust runs there, and only the parts of the page that changed travel back. The browser never receives your Rust, so it can hold a secret key or talk to a database.
+Every Rust function a visitor sets off is logged as it happens, with how long it took and how much memory the server is using.
 ```text
-    11.7s  visitor 2   click   add(1)  58µs  0.1 MiB
-    12.1s  visitor 2   click   reset()  66µs  0.1 MiB
+     8.4s  visitor 1   click   add_slowly(1)               1s  166 KiB
+     8.8s  visitor 1   click   add(1)                    98µs  167 KiB
 ```
-Add `r4` to cap its memory at 4 GiB and `c4` to keep it to 4 cores.
+Add `r4` to cap its memory at 4 GiB and `c4` to keep it to 4 cores. Ask for more than the machine has and it says so, then uses what is there.
 ```sh
 rustscript run server r4 c4
-```
-The app can also sit inside a server you write yourself. This puts it in axum next to an API route of your own, so the page and the API are one program.
-```rust
-let app = rustscript::axum::router(counter::app, "Counter")
-    .route("/api/total", get(total));
 ```
 While a call is on its way to the server, the element that sent it and the page's `body` carry `data-busy`. Style that to show something is happening.
 ```css
 button[data-busy] { opacity: 0.5; }
 ```
+
+## With axum
+The built-in server only serves your app. When you also need API routes, webhooks or anything else a web server does, put the app inside axum.
+Add `features = ["axum"]` to the `rustscript` line in `Cargo.toml`, then add axum and tokio below it.
+```toml
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+```
+`router` gives you an axum router with the app at `/`. Add your own routes to it like any other.
+```rust
+async fn total() -> Json<i64> {
+    Json(TOTAL.load(Ordering::Relaxed))
+}
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let app = rustscript::axum::router(counter::app, "Counter")
+        .route("/api/total", get(total));
+
+    let listener = TcpListener::bind("127.0.0.1:3000").await?;
+
+    axum::serve(listener, app).await
+}
+```
+The page and the API are one program, so they share data without calling each other over the network. Start it with `cargo run`. The log and the `data-busy` marker work the same way.
 
 ## Live reload
 Save a `.rsx` or `.css` file and the page updates where it stands, without losing what you typed. Save a `.rs` file and the Rust is rebuilt.
@@ -269,10 +290,11 @@ These are all the commands. Each takes a folder or a `.rsx` file, and uses the f
 - `rustscript new <name>` starts a project.
 - `rustscript dev` serves it and reloads as you save.
 - `rustscript run` opens it in a normal window, with no browser.
-- `rustscript run server` runs the Rust on your machine instead of in the browser, and logs every call.
+- `rustscript run server` runs the app on a server and logs every call. Add `r4` or `c4` to cap its memory or cores.
 - `rustscript build` writes the finished web version into `dist`.
 - `rustscript check` looks for mistakes without building anything.
 - `rustscript shot <page> <png>` draws a page into an image.
+`dev` and `run server` use port 8080. If it is taken they move up to the next free one, and `-p 3000` asks for a different port.
 
 ## Not there yet
 - Version 0.2 is not tagged, and the crates are not on crates.io.
@@ -288,9 +310,10 @@ These are all the commands. Each takes a folder or a `.rsx` file, and uses the f
 - Rebuilt from scratch as the front end for Rust. The JavaScript generator is gone.
 - A `.rsx` page pairs with a Rust module, and the build checks one against the other.
 - Runs in the browser as WebAssembly, or in a normal window with no JavaScript engine.
+- Runs on a server with `run server`, or inside axum next to your own routes.
 - The page updates only what changed, so a text box keeps its cursor.
 - Errors name the file, the line and the column.
-- New commands: `new`, `dev`, `build`, `run`, `check` and `shot`.
+- New commands: `new`, `dev`, `build`, `run`, `run server`, `check` and `shot`.
 - `.rsx` files get their own colours in VS Code.
 
 ### v0.1.1 | March 1, 2026
