@@ -7,6 +7,7 @@ use std::thread;
 
 use crate::sources::MAP_NAME;
 
+const PORTS_TO_TRY: u16 = 20;
 const REQUEST_LIMIT: usize = 8192;
 
 const TYPES: &[(&str, &str)] = &[
@@ -211,9 +212,17 @@ fn handle(mut stream: TcpStream, shared: Shared, root: PathBuf) {
     }
 }
 
-pub fn listen(port: u16, shared: Shared, root: PathBuf) -> Result<(), String> {
-    let listener = TcpListener::bind(("127.0.0.1", port))
-        .map_err(|error| format!("port {port} cannot be used: {error}; pick another with -p"))?;
+pub fn listen(first: u16, shared: Shared, root: PathBuf) -> Result<u16, String> {
+    let last = first.saturating_add(PORTS_TO_TRY - 1);
+    let bind = |port: u16| TcpListener::bind(("127.0.0.1", port)).ok();
+
+    let (listener, port) = (first..=last)
+        .find_map(|port| bind(port).map(|listener| (listener, port)))
+        .ok_or_else(|| format!("ports {first} to {last} are all taken; pick another with -p"))?;
+
+    if port != first {
+        println!("Port {first} is taken, so this one is on {port}.");
+    }
 
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -224,5 +233,5 @@ pub fn listen(port: u16, shared: Shared, root: PathBuf) -> Result<(), String> {
         }
     });
 
-    Ok(())
+    Ok(port)
 }

@@ -127,7 +127,6 @@ impl Session {
 
 pub fn run(path: &str, port: u16, open: bool) -> Result<(), String> {
     let project = Project::open(path)?;
-    let url = format!("http://localhost:{port}");
 
     let site = Site::new(index(&project, true, true), wasm(&project, Mode::Development)?);
 
@@ -141,7 +140,8 @@ pub fn run(path: &str, port: u16, open: bool) -> Result<(), String> {
         Err(problem) => session.report(&problem),
     }
 
-    listen(port, session.shared.clone(), session.project.root.clone())?;
+    let port = listen(port, session.shared.clone(), session.project.root.clone())?;
+    let url = format!("http://localhost:{port}");
 
     println!("Serving {} at {url}", session.project.name);
     println!("Edits to .rsx and .css files show up without a rebuild. Press Ctrl+C to stop.");

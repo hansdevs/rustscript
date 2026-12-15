@@ -1,7 +1,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, Hasher};
 use std::io::{IsTerminal, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -22,6 +22,7 @@ const LARGEST_BODY: usize = 1024 * 1024;
 const IDLE: Duration = Duration::from_secs(30 * 60);
 const PATIENCE: Duration = Duration::from_secs(5);
 const LONGEST_ARGUMENT: usize = 40;
+const PORTS_TO_TRY: u16 = 20;
 
 const TOO_MUCH: &str = "your PC is not that good.";
 const FULL: &str = "This server is at its memory cap. Try again in a minute.";
@@ -104,7 +105,39 @@ fn setting<T: std::str::FromStr>(name: &str) -> Option<T> {
 }
 
 fn machine_cores() -> usize {
-    thread::available_parallelism().map_or(1, |count| count.get())
+    let threads = thread::available_parallelism().map_or(1, |count| count.get());
+
+    physical_cores()
+        .filter(|cores| (1..=threads).contains(cores))
+        .unwrap_or(threads)
+}
+
+fn physical_cores() -> Option<usize> {
+    if let Ok(report) = std::fs::read_to_string("/proc/cpuinfo") {
+        let value = |line: &str| line.split_once(':').map(|(_, value)| value.trim().to_string());
+
+        let mut cores = HashSet::new();
+        let mut package = String::new();
+
+        for line in report.lines() {
+            if line.starts_with("physical id") {
+                package = value(line)?;
+            }
+
+            if line.starts_with("core id") {
+                cores.insert((package.clone(), value(line)?));
+            }
+        }
+
+        return (!cores.is_empty()).then_some(cores.len());
+    }
+
+    let output = Command::new("sysctl")
+        .args(["-n", "hw.physicalcpu"])
+        .output()
+        .ok()?;
+
+    String::from_utf8_lossy(&output.stdout).trim().parse().ok()
 }
 
 fn machine_memory() -> Option<u64> {
@@ -124,8 +157,11 @@ fn gib(bytes: u64) -> String {
     format!("{:.1} GiB", bytes as f64 / GIB as f64)
 }
 
-fn mib(bytes: u64) -> String {
-    format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
+fn size(bytes: u64) -> String {
+    match bytes < 1024 * 1024 {
+        true => format!("{} KiB", bytes / 1024),
+        false => format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0)),
+    }
 }
 
 fn limits(log: Log) -> Limits {
@@ -383,16 +419,18 @@ impl Visitor {
         let calls: Vec<String> = self.calls.borrow_mut().drain(..).collect();
 
         let ran = match calls.is_empty() {
-            true => log.paint("2", "page only"),
-            false => log.paint("38;5;208", &calls.join(", ")),
+            true => log.paint("2", &format!("{:<22}", "page only")),
+            false => log.paint("38;5;208", &format!("{:<22}", calls.join(", "))),
         };
+
+        let took = format!("{took:.0?}");
 
         log.event(
             self.number,
             name,
             &format!(
                 "{ran}  {}",
-                log.paint("2", &format!("{took:.0?}  {}", mib(used())))
+                log.paint("2", &format!("{took:>6}  {}", size(used())))
             ),
         );
     }
@@ -412,7 +450,7 @@ fn work(jobs: Receiver<Job>, build: fn() -> App, log: Log, cap: u64) {
                 let mut visitor = Visitor::new(build, log);
 
                 visitor.join(&mut stream, session, log);
-                log.event(visitor.number, "joined", &log.paint("2", &mib(used())));
+                log.event(visitor.number, "joined", &log.paint("2", &size(used())));
                 visitors.insert(session, visitor);
             }
 
@@ -483,9 +521,18 @@ fn route(mut stream: TcpStream, workers: &[Sender<Job>], shell: &str) {
     drop(job);
 }
 
+fn open(first: u16) -> Result<(TcpListener, u16), String> {
+    let last = first.saturating_add(PORTS_TO_TRY - 1);
+    let bind = |port: u16| TcpListener::bind(("127.0.0.1", port)).ok();
+
+    (first..=last)
+        .find_map(|port| bind(port).map(|listener| (listener, port)))
+        .ok_or_else(|| format!("ports {first} to {last} are all taken; pick another with -p"))
+}
+
 pub fn serve(build: fn() -> App, title: &str) -> ExitCode {
     let log = Log::new();
-    let port: u16 = setting("RUSTSCRIPT_PORT").unwrap_or(8080);
+    let wanted: u16 = setting("RUSTSCRIPT_PORT").unwrap_or(8080);
 
     let shell = std::env::var("RUSTSCRIPT_SHELL")
         .ok()
@@ -496,10 +543,10 @@ pub fn serve(build: fn() -> App, title: &str) -> ExitCode {
         return ExitCode::FAILURE;
     };
 
-    let listener = match TcpListener::bind(("127.0.0.1", port)) {
-        Ok(listener) => listener,
+    let (listener, port) = match open(wanted) {
+        Ok(opened) => opened,
         Err(problem) => {
-            eprintln!("port {port} cannot be used: {problem}");
+            eprintln!("{problem}");
             return ExitCode::FAILURE;
         }
     };
@@ -509,6 +556,10 @@ pub fn serve(build: fn() -> App, title: &str) -> ExitCode {
         log.paint("1", title),
         log.paint("38;5;208", &format!("http://localhost:{port}"))
     ));
+
+    if port != wanted {
+        log.say(&format!("  port    {wanted} is taken, so this one is on {port}"));
+    }
 
     let limits = limits(log);
 
