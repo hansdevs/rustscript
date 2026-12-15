@@ -2,7 +2,7 @@
   "name": "rustscript",
   "displayName": "RustScript",
   "description": "Syntax highlighting, file icon and a rust-orange palette for RustScript (.rsx) files",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "Hansg123",
   "engines": {
     "vscode": "^1.75.0"
