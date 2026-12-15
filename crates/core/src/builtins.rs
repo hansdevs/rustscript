@@ -3,7 +3,7 @@ use std::rc::Rc;
 use crate::contract::Type;
 use crate::value::Value;
 
-pub type Called = Box<dyn FnMut(&str, &[Value])>;
+pub type Called = Box<dyn FnMut(&str, &[Value], bool)>;
 
 pub struct Hooks {
     pub print: Box<dyn FnMut(&str)>,
@@ -59,6 +59,8 @@ pub const BUILTINS: &[Builtin] = &[
     Builtin { name: "floor", minimum: 1, maximum: 1, returns: |_| Type::Int },
     Builtin { name: "now", minimum: 0, maximum: 0, returns: |_| Type::Float },
     Builtin { name: "copy", minimum: 1, maximum: 1, returns: |_| Type::None },
+    Builtin { name: "query", minimum: 1, maximum: 1, returns: |_| Type::Str },
+    Builtin { name: "problem", minimum: 0, maximum: 0, returns: |_| Type::Str },
 ];
 
 #[rustfmt::skip]

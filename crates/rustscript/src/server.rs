@@ -14,6 +14,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rustscript_core::bridge;
+
+use crate::visitor as seat;
 use rustscript_core::remote::Part;
 use rustscript_core::{App, EventData, Hooks, NodeId, RemoteDom, Value};
 
@@ -227,6 +229,7 @@ fn limits(log: Log) -> Limits {
 struct Request {
     method: String,
     path: String,
+    cookies: String,
     body: String,
 }
 
@@ -261,10 +264,19 @@ fn receive(stream: &mut TcpStream) -> Option<Request> {
     let method = first.next()?.to_string();
     let path = first.next()?.to_string();
 
-    let length = lines
-        .filter_map(|line| line.split_once(':'))
-        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-        .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+    let headers: Vec<(&str, &str)> = lines.filter_map(|line| line.split_once(':')).collect();
+
+    let header = |wanted: &str| {
+        headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
+            .map(|(_, value)| value.trim())
+    };
+
+    let cookies = header("cookie").unwrap_or_default().to_string();
+
+    let length = header("content-length")
+        .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(0);
 
     if length > LARGEST_BODY {
@@ -284,6 +296,7 @@ fn receive(stream: &mut TcpStream) -> Option<Request> {
     Some(Request {
         method,
         path,
+        cookies,
         body: String::from_utf8_lossy(&body).into_owned(),
     })
 }
@@ -296,6 +309,7 @@ pub struct Reply {
     pub status: u16,
     pub kind: &'static str,
     pub body: String,
+    pub cookies: Vec<String>,
 }
 
 impl Reply {
@@ -304,15 +318,20 @@ impl Reply {
             status,
             kind,
             body: body.into(),
+            cookies: Vec::new(),
         }
+    }
+
+    fn with_cookies(self, cookies: Vec<String>) -> Reply {
+        Reply { cookies, ..self }
     }
 }
 
 pub type Respond = Box<dyn FnOnce(Reply) + Send>;
 
 enum Job {
-    Join(u64, String, Respond),
-    Event(u64, String, Respond),
+    Join(u64, String, String, Respond),
+    Event(u64, String, String, Respond),
     Leave(u64),
 }
 
@@ -354,11 +373,13 @@ impl Visitor {
             print: Box::new(move |line| log.event(number, "print", line)),
             now: Box::new(move || started.elapsed().as_secs_f64() * 1000.0),
             copy: Box::new(move |text| copied.borrow_mut().push(text.to_string())),
-            called: Some(Box::new(move |name, arguments| {
+            called: Some(Box::new(move |name, arguments, worked| {
                 let arguments: Vec<String> = arguments.iter().map(shown).collect();
+                let outcome = if worked { "" } else { " refused" };
+
                 called
                     .borrow_mut()
-                    .push(format!("{name}({})", arguments.join(", ")));
+                    .push(format!("{name}({}){outcome}", arguments.join(", ")));
             })),
         });
 
@@ -449,7 +470,11 @@ impl Visitor {
 
         let cost = log.paint("2", &format!("{took:>6}  {}", size(used())));
 
-        log.event(self.number, name, &format!("{ran}  {cost}"));
+        let is_idle_tick = matches!(name, "frame" | "second") && calls.is_empty();
+
+        if !is_idle_tick {
+            log.event(self.number, name, &format!("{ran}  {cost}"));
+        }
         self.reply()
     }
 }
@@ -459,21 +484,30 @@ fn work(jobs: Receiver<Job>, build: fn() -> App, log: Log, cap: u64) {
 
     for job in jobs {
         match job {
-            Job::Join(_, _, respond) if used() > cap => {
+            Job::Join(_, _, _, respond) if used() > cap => {
                 log.say(&log.paint("31", "memory cap reached, a visitor was turned away"));
                 respond(Reply::new(503, TEXT, FULL));
             }
 
-            Job::Join(session, path, respond) => {
-                let mut visitor = Visitor::new(build, log);
+            Job::Join(session, path, cookies, respond) => {
+                seat::enter(&cookies);
 
-                respond(visitor.join(session, &path, log));
+                let mut visitor = Visitor::new(build, log);
+                let reply = visitor.join(session, &path, log);
+
+                respond(reply.with_cookies(seat::leave()));
                 log.event(visitor.number, "joined", &log.paint("2", &size(used())));
                 visitors.insert(session, visitor);
             }
 
-            Job::Event(session, event, respond) => match visitors.get_mut(&session) {
-                Some(visitor) => respond(visitor.handle(&event, log)),
+            Job::Event(session, event, cookies, respond) => match visitors.get_mut(&session) {
+                Some(visitor) => {
+                    seat::enter(&cookies);
+
+                    let reply = visitor.handle(&event, log);
+
+                    respond(reply.with_cookies(seat::leave()));
+                }
                 None => respond(Reply::new(410, TEXT, GONE)),
             },
 
@@ -535,21 +569,23 @@ impl Sessions {
         Reply::new(200, HTML, &*self.page)
     }
 
-    pub fn join(&self, path: &str, respond: impl FnOnce(Reply) + Send + 'static) {
+    pub fn join(&self, path: &str, cookies: &str, respond: impl FnOnce(Reply) + Send + 'static) {
         let session = fresh_session();
 
-        drop(
-            self.worker(session)
-                .send(Job::Join(session, path.to_string(), Box::new(respond))),
-        );
+        drop(self.worker(session).send(Job::Join(
+            session,
+            path.to_string(),
+            cookies.to_string(),
+            Box::new(respond),
+        )));
     }
 
-    pub fn event(&self, body: &str, respond: impl FnOnce(Reply) + Send + 'static) {
+    pub fn event(&self, body: &str, cookies: &str, respond: impl FnOnce(Reply) + Send + 'static) {
         let (first, rest) = body.split_once('\n').unwrap_or((body, ""));
 
         match first.trim().parse::<u64>() {
             Ok(session) => {
-                let job = Job::Event(session, rest.to_string(), Box::new(respond));
+                let job = Job::Event(session, rest.to_string(), cookies.to_string(), Box::new(respond));
                 drop(self.worker(session).send(job));
             }
             Err(_) => respond(Reply::new(410, TEXT, GONE)),
@@ -575,8 +611,14 @@ fn status_line(status: u16) -> &'static str {
 }
 
 fn send(mut stream: TcpStream, reply: Reply) {
+    let cookies: String = reply
+        .cookies
+        .iter()
+        .map(|cookie| format!("Set-Cookie: {cookie}\r\n"))
+        .collect();
+
     let head = format!(
-        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n{cookies}Cache-Control: no-store\r\nConnection: close\r\n\r\n",
         status_line(reply.status),
         reply.kind,
         reply.body.len()
@@ -596,8 +638,8 @@ fn route(mut stream: TcpStream, sessions: &Sessions) {
 
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", path) if !path.starts_with("/rustscript/") => answer(sessions.page()),
-        ("POST", "/rustscript/join") => sessions.join(&request.body, answer),
-        ("POST", "/rustscript/event") => sessions.event(&request.body, answer),
+        ("POST", "/rustscript/join") => sessions.join(&request.body, &request.cookies, answer),
+        ("POST", "/rustscript/event") => sessions.event(&request.body, &request.cookies, answer),
         ("POST", "/rustscript/leave") => {
             sessions.leave(&request.body);
             answer(Reply::new(204, TEXT, ""));

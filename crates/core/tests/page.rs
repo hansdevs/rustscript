@@ -478,3 +478,72 @@ fn pages_cannot_share_an_address() {
     );
     assert!(relative[0].contains("starts with '/'"), "{relative:?}");
 }
+
+#[test]
+fn a_page_address_can_carry_values() {
+    let mut session = Session::start(
+        r#"
+        let opened = ""
+
+        page "/notes/{id}" {
+            h1 "Note {id}"
+            p "Tab {query("tab")} of {query("missing")}."
+            button "Open" { on click { opened = id } }
+        }
+
+        page "/notes/new" {
+            h1 "New note"
+        }
+
+        page {
+            h1 "Opened {opened}"
+        }
+        "#,
+    );
+
+    session
+        .app
+        .navigate(&mut session.dom, "/notes/a%20b?tab=two+three&x=1")
+        .unwrap();
+
+    assert_eq!(
+        session.html(),
+        "<h1>Note a b</h1><p>Tab two three of .</p><button>Open</button>"
+    );
+
+    session.click("button", "Open");
+    session.app.navigate(&mut session.dom, "/notes/new").unwrap();
+
+    assert_eq!(session.html(), "<h1>New note</h1>");
+
+    session.app.navigate(&mut session.dom, "/notes/7/edit").unwrap();
+
+    assert_eq!(session.html(), "<h1>Opened a b</h1>");
+    assert_eq!(session.app.paths(), ["/notes/{id}", "/notes/new"]);
+
+    let uneven = common::problems("page \"/notes/x{id}\" { p \"one\" }");
+    let unknown = common::problems("page \"/notes/{id}\" { p \"{other}\" }");
+
+    assert!(uneven[0].contains("a name in braces"), "{uneven:?}");
+    assert!(unknown[0].contains("other"), "{unknown:?}");
+}
+
+#[test]
+fn a_page_can_tick_without_anyone_clicking() {
+    let mut session = Session::start(
+        r#"
+        let seconds = 0
+
+        page {
+            p "{seconds}" { on second { seconds += 1 } }
+        }
+        "#,
+    );
+
+    let clock = session.dom.find_tag("p").unwrap();
+
+    session.fire(clock, "second", rustscript_core::EventData::default());
+    session.fire(clock, "second", rustscript_core::EventData::default());
+
+    assert_eq!(session.html(), "<p>2</p>");
+}

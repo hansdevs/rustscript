@@ -1,3 +1,4 @@
+use crate::address::captures;
 use std::rc::Rc;
 
 use crate::source::{SourceMap, Span};
@@ -23,7 +24,7 @@ pub fn clean_path(path: &str) -> String {
 }
 
 impl Expr {
-    pub fn fixed_text(&self) -> Option<String> {
+    pub fn address(&self) -> Option<String> {
         let ExprKind::Text(parts) = &self.kind else {
             return None;
         };
@@ -31,7 +32,11 @@ impl Expr {
         parts
             .iter()
             .map(|part| match part {
-                TextPart::Literal(text) => Some(text.as_str()),
+                TextPart::Literal(text) => Some(text.clone()),
+                TextPart::Value(Expr {
+                    kind: ExprKind::Name(name),
+                    ..
+                }) => Some(format!("{{{name}}}")),
                 _ => None,
             })
             .collect()
@@ -52,10 +57,19 @@ impl Program {
         self.pages().next()
     }
 
-    pub fn page_at(&self, path: &str) -> Option<&Page> {
-        self.pages()
-            .find(|page| page.path.as_deref() == Some(path))
-            .or_else(|| self.pages().find(|page| page.path.is_none()))
+    pub fn page_at(&self, path: &str) -> Option<(&Page, Vec<(String, String)>)> {
+        let exact = self.pages().find(|page| page.path.as_deref() == Some(path));
+        let fallback = || self.pages().find(|page| page.path.is_none());
+
+        let fitting = || {
+            self.pages()
+                .find_map(|page| Some((page, captures(page.path.as_deref()?, path)?)))
+        };
+
+        exact
+            .map(|page| (page, Vec::new()))
+            .or_else(fitting)
+            .or_else(|| fallback().map(|page| (page, Vec::new())))
     }
 
     pub fn paths(&self) -> Vec<String> {

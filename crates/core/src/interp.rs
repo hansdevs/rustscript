@@ -4,6 +4,7 @@ use std::rc::Rc;
 use crate::ast::{BinaryOp, Expr, ExprKind, Function, Program, Stmt, StmtKind, Target, TextPart, UnaryOp};
 use crate::builtins::{self, Hooks};
 use crate::contract::STATE;
+use crate::host::FAILED;
 use crate::host::Host;
 use crate::source::{Fault, Outcome, Span};
 use crate::value::{Record, Value};
@@ -25,6 +26,9 @@ pub struct Interpreter {
     functions: HashMap<String, Rc<Function>>,
     host: Host,
     hooks: Hooks,
+    query: Vec<(String, String)>,
+    problem: String,
+    failed: bool,
 }
 
 impl Interpreter {
@@ -35,7 +39,50 @@ impl Interpreter {
             functions: HashMap::new(),
             host,
             hooks: Hooks::default(),
+            query: Vec::new(),
+            problem: String::new(),
+            failed: false,
         }
+    }
+
+    pub fn begin_event(&mut self, forgets_problem: bool) {
+        self.failed = false;
+
+        if forgets_problem {
+            self.problem.clear();
+        }
+    }
+
+    pub fn failed(&self) -> bool {
+        self.failed
+    }
+
+    fn refusal(&mut self, span: Span, message: String) -> Fault {
+        let Some(problem) = message.strip_prefix(FAILED) else {
+            return Fault::new(span, message);
+        };
+
+        self.problem = problem.to_string();
+        self.failed = true;
+        self.sync_state();
+
+        Fault::new(span, problem)
+    }
+
+    pub fn set_query(&mut self, query: Vec<(String, String)>) {
+        self.query = query;
+    }
+
+    fn asked(&self, arguments: &[Value]) -> Value {
+        let wanted = arguments.first().map(Value::to_string).unwrap_or_default();
+
+        let found = self
+            .query
+            .iter()
+            .find(|(name, _)| *name == wanted)
+            .map(|(_, value)| value.as_str());
+
+        Value::text(found.unwrap_or_default())
     }
 
     pub fn host(&self) -> &Host {
@@ -392,13 +439,22 @@ impl Interpreter {
         }
 
         if let Some(outcome) = self.host.call(name, &arguments) {
-            let called = outcome.map_err(|message| Fault::new(span, message))?;
+            let called = match outcome {
+                Ok(called) => called,
+                Err(message) => {
+                    if let Some(report) = self.hooks.called.as_mut() {
+                        report(name, &arguments, false);
+                    }
+
+                    return Err(self.refusal(span, message));
+                }
+            };
 
             if called.changed_state {
                 self.sync_state();
 
                 if let Some(report) = self.hooks.called.as_mut() {
-                    report(name, &arguments);
+                    report(name, &arguments, true);
                 }
             }
 
@@ -407,6 +463,14 @@ impl Interpreter {
 
         if builtins::builtin(name).is_none() {
             return Err(Fault::new(span, format!("there is no function named '{name}'")));
+        }
+
+        if name == "query" {
+            return Ok(self.asked(&arguments));
+        }
+
+        if name == "problem" {
+            return Ok(Value::text(&self.problem));
         }
 
         builtins::call(name, &arguments, &mut self.hooks).map_err(|message| Fault::new(span, message))

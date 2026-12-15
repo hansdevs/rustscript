@@ -1,3 +1,4 @@
+use crate::address;
 use crate::ast::{Page, Program, clean_path};
 use crate::builtins::Hooks;
 use crate::bundle::{Bundle, Loader, link};
@@ -6,6 +7,7 @@ use crate::contract::{Contract, STATE};
 use crate::dom::{Dom, EventData, NodeId};
 use crate::host::Host;
 use crate::interp::Interpreter;
+use crate::interp::Scope;
 use crate::mount::Tree;
 use crate::render::{Bound, render};
 use crate::source::{Diagnostic, Fault};
@@ -68,8 +70,9 @@ impl App {
         }
     }
 
-    pub fn set_path(&mut self, path: &str) {
-        self.path = clean_path(path);
+    pub fn set_path(&mut self, address: &str) {
+        self.path = clean_path(address);
+        self.interpreter.set_query(address::query(address));
     }
 
     pub fn paths(&self) -> Vec<String> {
@@ -135,10 +138,16 @@ impl App {
 
         scope.insert("event".to_string(), event_value(data));
 
+        self.interpreter.begin_event(!matches!(event, "frame" | "second"));
+
         let handled = self.interpreter.run_handler(&body, scope);
+        let excused = handled.is_err() && self.interpreter.failed() && self.shows_problems();
         let refreshed = self.refresh(dom);
 
-        handled.map_err(|fault| self.diagnose(&fault))?;
+        if !excused {
+            handled.map_err(|fault| self.diagnose(&fault))?;
+        }
+
         refreshed
     }
 
@@ -169,10 +178,15 @@ impl App {
 
     fn refresh(&mut self, dom: &mut dyn Dom) -> Result<(), Diagnostic> {
         let empty = Page::default();
-        let page = self.program.page_at(&self.path).unwrap_or(&empty);
+        let (page, values) = self.program.page_at(&self.path).unwrap_or((&empty, Vec::new()));
 
-        let rendered =
-            render(page, &mut self.interpreter).map_err(|fault| self.program.sources.diagnostic(&fault))?;
+        let scope: Scope = values
+            .into_iter()
+            .map(|(name, value)| (name, Value::text(value)))
+            .collect();
+
+        let rendered = render(page, scope, &mut self.interpreter)
+            .map_err(|fault| self.program.sources.diagnostic(&fault))?;
 
         self.tree
             .get_or_insert_with(|| Tree::new(dom))
@@ -186,6 +200,13 @@ impl App {
         }
 
         Ok(())
+    }
+
+    fn shows_problems(&self) -> bool {
+        self.bundle
+            .files
+            .iter()
+            .any(|(_, content)| content.contains("problem("))
     }
 
     fn stylesheet(&self) -> String {

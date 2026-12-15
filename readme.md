@@ -231,7 +231,7 @@ for item in items {                 # loops, with break and continue
 | Comparison | `== != < > <= >=` |
 | Logic | `and`, `or`, `not` |
 | Assignment | `=`, `+=`, `-=`, `*=`, `/=`, also `list[i] = x` and `record.field = x` |
-| Functions | `print len str int float type range push pop slice keys abs min max round floor now copy` |
+| Functions | `print len str int float type range push pop slice keys abs min max round floor now copy query problem` |
 | Text methods | `.upper() .lower() .trim() .contains(s) .starts_with(s) .ends_with(s) .replace(a, b) .split(s) .length` |
 | List methods | `.join(s) .contains(x) .length` |
 
@@ -335,7 +335,7 @@ make test
 
 - Lists are matched from both ends, without keys, so a reordered list is redrawn row by row.
 - Components that take parameters.
-- A finished server side. `rustscript run server` runs the Rust on your machine and logs every call, and `rustscript::axum::router` puts the app inside an axum server next to your own routes. It has no live reload, no logins, and it cannot change a page until its visitor does something.
+- A finished server side. `rustscript run server` runs the Rust on your machine and logs every call, and `rustscript::axum::router` puts the app inside an axum server next to your own routes. It has no live reload, and a slow Rust function holds up the other visitors on its core.
 - Background Rust. Rust shares the one thread that draws the page, so a slow function freezes the page until it returns.
 - The crates are not on crates.io, and the release workflow has not been run for 0.2.
 - The VS Code extension highlights syntax only.

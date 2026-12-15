@@ -183,7 +183,7 @@
       "patterns": [
         {
           "name": "support.function.builtin.rustscript",
-          "match": "\\b(print|len|str|int|float|type|range|push|pop|slice|keys|abs|min|max|round|floor|now|copy)\\b(?=\\s*\\()"
+          "match": "\\b(print|len|str|int|float|type|range|push|pop|slice|keys|abs|min|max|round|floor|now|copy|query|problem)\\b(?=\\s*\\()"
         }
       ]
     },

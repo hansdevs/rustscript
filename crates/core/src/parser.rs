@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use crate::address::is_well_formed;
 use crate::ast::{
     Attribute, BinaryOp, Element, Expr, ExprKind, Function, Handler, Name, Page, Stmt, StmtKind, StyleProp,
     Tag, Target, TextPart, UnaryOp, clean_path,
@@ -8,7 +9,8 @@ use crate::lexer::Lexer;
 use crate::source::{Fault, Outcome, Span};
 use crate::token::{Piece, Spanned, Token, as_word, describe, is_tag};
 
-const ADDRESS: &str = "a page's address is plain text that starts with '/', like page \"/about\"";
+const ADDRESS: &str = "a page's address starts with '/' and is plain text, with a name in braces for a part that varies, \
+                       like page \"/about\" or page \"/notes/{id}\"";
 
 pub struct Parser {
     tokens: Vec<Spanned>,
@@ -332,10 +334,10 @@ impl Parser {
 
         if !self.check(&Token::LeftBrace) {
             let span = self.span();
-            let address = self.expression()?.fixed_text();
+            let address = self.expression()?.address();
 
             page.path = match address {
-                Some(path) if path.starts_with('/') => Some(clean_path(&path)),
+                Some(path) if is_well_formed(&path) => Some(clean_path(&path)),
                 _ => return Err(Fault::new(span, ADDRESS)),
             };
         }

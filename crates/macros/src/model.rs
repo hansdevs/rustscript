@@ -30,6 +30,7 @@ pub struct Function {
     pub kind: FunctionKind,
     pub parameters: Vec<Parameter>,
     pub returns: Type,
+    pub fails: bool,
 }
 
 pub struct Parameter {
@@ -61,6 +62,12 @@ fn generic_argument(segment: &syn::PathSegment) -> Option<&syn::Type> {
         GenericArgument::Type(kind) => Some(kind),
         _ => None,
     })
+}
+
+fn fallible(kind: &syn::Type) -> Option<&syn::Type> {
+    let segment = last_segment(kind).filter(|segment| segment.ident == "Result")?;
+
+    generic_argument(segment)
 }
 
 fn is_str_reference(kind: &syn::Type) -> bool {
@@ -300,7 +307,7 @@ fn function(item: &ItemFn, state: Option<&Ident>, records: &HashSet<String>) -> 
 
     let returns = match &signature.output {
         ReturnType::Default => Type::None,
-        ReturnType::Type(_, returned) => crossing_type(returned, records)?,
+        ReturnType::Type(_, returned) => crossing_type(fallible(returned).unwrap_or(returned), records)?,
     };
 
     Ok(Function {
@@ -308,6 +315,7 @@ fn function(item: &ItemFn, state: Option<&Ident>, records: &HashSet<String>) -> 
         kind,
         parameters,
         returns,
+        fails: matches!(&signature.output, ReturnType::Type(_, returned) if fallible(returned).is_some()),
     })
 }
 

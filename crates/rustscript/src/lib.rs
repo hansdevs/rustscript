@@ -1,8 +1,11 @@
+pub use rustscript_core::host::failure;
 pub use rustscript_core::{
     App, Bundle, Contract, Diagnostic, Field, FromValue, FunctionKind, Host, HostResult, RecordSchema,
     Signature, ToValue, Type, Typed, Value, expect_arguments,
 };
 pub use rustscript_macros::app;
+
+pub mod visitor;
 
 #[cfg(target_arch = "wasm32")]
 pub mod web;

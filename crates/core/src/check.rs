@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use crate::address::parameters;
 use crate::ast::{
     BinaryOp, Element, Expr, ExprKind, Function, Handler, Page, Program, Stmt, StmtKind, StyleProp, Tag,
     Target, TextPart, UnaryOp,
@@ -372,6 +373,10 @@ impl Checker<'_> {
 
     fn page(&mut self, page: &Page) {
         self.locals.push(Types::new());
+
+        for name in page.path.as_deref().map(parameters).unwrap_or_default() {
+            self.declare(name, Type::Str);
+        }
 
         if let Some(title) = &page.title {
             self.infer(title);

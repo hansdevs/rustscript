@@ -148,6 +148,18 @@ fn registration(function: &Function, state: Option<&syn::Ident>) -> TokenStream 
         #(#conversions)*
     };
 
+    let finish = match function.fails {
+        true => quote! {
+            match returned {
+                ::std::result::Result::Ok(value) => ::std::result::Result::Ok(::rustscript::ToValue::to_value(&value)),
+                ::std::result::Result::Err(problem) => ::std::result::Result::Err(::rustscript::failure(&problem)),
+            }
+        },
+        false => quote! {
+            ::std::result::Result::Ok(::rustscript::ToValue::to_value(&returned))
+        },
+    };
+
     let wrong_state = quote! {
         ::std::string::String::from("the app state has an unexpected type")
     };
@@ -156,7 +168,8 @@ fn registration(function: &Function, state: Option<&syn::Ident>) -> TokenStream 
         FunctionKind::Pure => quote! {
             host.add_pure(#signature, |arguments: &[::rustscript::Value]| {
                 #checks
-                ::std::result::Result::Ok(::rustscript::ToValue::to_value(&#name(#(#passed),*)))
+                let returned = #name(#(#passed),*);
+                #finish
             });
         },
 
@@ -164,7 +177,8 @@ fn registration(function: &Function, state: Option<&syn::Ident>) -> TokenStream 
             host.add_query(#signature, |state: &dyn ::std::any::Any, arguments: &[::rustscript::Value]| {
                 #checks
                 let state = state.downcast_ref::<#state>().ok_or_else(|| #wrong_state)?;
-                ::std::result::Result::Ok(::rustscript::ToValue::to_value(&#name(state #(, #passed)*)))
+                let returned = #name(state #(, #passed)*);
+                #finish
             });
         },
 
@@ -172,7 +186,8 @@ fn registration(function: &Function, state: Option<&syn::Ident>) -> TokenStream 
             host.add_action(#signature, |state: &mut dyn ::std::any::Any, arguments: &[::rustscript::Value]| {
                 #checks
                 let state = state.downcast_mut::<#state>().ok_or_else(|| #wrong_state)?;
-                ::std::result::Result::Ok(::rustscript::ToValue::to_value(&#name(state #(, #passed)*)))
+                let returned = #name(state #(, #passed)*);
+                #finish
             });
         },
     }

@@ -118,6 +118,13 @@ page "/about" {
 }
 ```
 A page with no address shows for every address no other page has. That makes it the place for a "not found" message.
+A name in braces stands for a part of the address that varies, and inside the page it is a variable. `query` reads a value from after the question mark, and gives empty text when it is not there.
+```rsx
+page "/notes/{id}" {
+    h1 "Note {id}"
+    p "Showing tab {query("tab")}"
+}
+```
 
 ## Events
 Put what should happen inside `on`. Change a variable and the page updates itself.
@@ -139,6 +146,16 @@ page {
         on input { name = event.value }
     }
     p "Hello, {name}"
+}
+```
+
+## Timers
+`on second` runs once a second and `on frame` runs before every repaint, about 60 times a second. Nobody has to click. They stop when their element leaves the page.
+```rsx
+let seconds = 0
+
+page {
+    p "{seconds} seconds" { on second { seconds += 1 } }
 }
 ```
 
@@ -201,6 +218,34 @@ Those two files are the whole project that `rustscript new` makes. It is running
 - The page cannot change `state`. It calls a function, Rust changes it, and the page updates.
 - A function that takes `&mut State` changes things. One that takes `&State` only looks.
 
+## When Rust says no
+A Rust function can return `Result`. When it returns an error, the rest of the click's code is skipped and `problem()` holds the message until the next click.
+```rust
+pub fn log_in(state: &mut State, name: String) -> Result<(), String> {
+    if name.is_empty() {
+        return Err("Type a name first.".to_string());
+    }
+
+    state.user = name;
+    Ok(())
+}
+```
+```rsx
+use rust { state, log_in }
+
+let name = ""
+
+page {
+    input { value: "{name}" on input { name = event.value } }
+    button "Log in" { on click { log_in(name) } }
+
+    if problem() != "" {
+        p "{problem()}"
+    }
+}
+```
+A page that never asks for `problem()` shows the failure as an error at the bottom of the page instead.
+
 ## The build checks
 If the page and the Rust stop agreeing, the build stops and tells you where, in both files. These are real errors from the project above after changing two lines of the page.
 [build error]
@@ -261,6 +306,24 @@ async fn main() -> std::io::Result<()> {
 ```
 The page and the API are one program, so they share data without calling each other over the network. Start it with `cargo run`. The log and the `data-busy` marker work the same way.
 
+## Logins
+On a server, your Rust can read and set cookies for the visitor it is working for. Scripts in the browser cannot read cookies set this way. `start()` runs when a visitor arrives, so it is the place to recognise one who is coming back.
+```rust
+use rustscript::visitor;
+
+pub fn start() -> State {
+    State {
+        session: visitor::cookie("session").unwrap_or_default(),
+    }
+}
+
+pub fn log_in(state: &mut State, token: String) {
+    visitor::set_cookie("session", &token);
+    state.session = token;
+}
+```
+`visitor::clear_cookie` logs them out. Keep a session token in the cookie, not a name or a password. In the browser-only build there is no server to hold a cookie, so `cookie` finds nothing.
+
 ## Live reload
 Save a `.rsx` or `.css` file and the page updates where it stands, without losing what you typed. Save a `.rs` file and the Rust is rebuilt.
 ```sh
@@ -314,10 +377,11 @@ These are all the commands. Each takes a folder or a `.rsx` file, and uses the f
 
 ## Not there yet
 - Version 0.2 is not tagged, and the crates are not on crates.io.
-- Running on a server is new. It has no live reload, no logins, and it cannot change a page until its visitor does something.
+- Running on a server is new. It has no live reload, and a slow Rust function holds up the other visitors on its core.
+- Cookies are not yet marked for HTTPS only.
+- Timers do not run in the native window.
 - Rust shares the one thread that draws the page, so a slow function freezes the page until it returns.
 - Components that take parameters.
-- A page cannot read the query string yet, or take part of its address as a value.
 - A reordered list is redrawn row by row, because rows have no keys.
 - The native window does not draw the grey hint text in empty text boxes.
 
@@ -328,7 +392,9 @@ These are all the commands. Each takes a folder or a `.rsx` file, and uses the f
 - A `.rsx` page pairs with a Rust module, and the build checks one against the other.
 - Runs in the browser as WebAssembly, or in a normal window with no JavaScript engine.
 - Runs on a server with `run server`, or inside [axum](https://docs.rs/axum/latest/axum/) next to your own routes.
-- An app can have several pages, each with its own address.
+- An app can have several pages, each with its own address, and an address can carry values.
+- `on second` and `on frame` run without anyone clicking.
+- A Rust function can return `Result`, and on a server it can read and set the visitor's cookies.
 - The page updates only what changed, so a text box keeps its cursor.
 - Errors name the file, the line and the column.
 - New commands: `new`, `dev`, `build`, `run`, `run server`, `check` and `shot`.

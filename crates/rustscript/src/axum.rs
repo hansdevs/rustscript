@@ -1,7 +1,7 @@
 use ::axum::Router;
 use ::axum::extract::State;
-use ::axum::http::StatusCode;
-use ::axum::http::header::CONTENT_TYPE;
+use ::axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
+use ::axum::http::{HeaderMap, HeaderValue, StatusCode};
 use ::axum::response::{IntoResponse, Response};
 use ::axum::routing::{get, post};
 use rustscript_core::App;
@@ -11,8 +11,22 @@ use crate::server::{Reply, Sessions};
 
 fn response(reply: Reply) -> Response {
     let status = StatusCode::from_u16(reply.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    let mut response = (status, [(CONTENT_TYPE, reply.kind)], reply.body).into_response();
 
-    (status, [(CONTENT_TYPE, reply.kind)], reply.body).into_response()
+    for cookie in reply.cookies {
+        if let Ok(value) = HeaderValue::from_str(&cookie) {
+            response.headers_mut().append(SET_COOKIE, value);
+        }
+    }
+
+    response
+}
+
+fn cookies(headers: &HeaderMap) -> &str {
+    headers
+        .get(COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
 }
 
 async fn answer(reply: Receiver<Reply>) -> Response {
@@ -26,17 +40,17 @@ async fn page(State(sessions): State<Sessions>) -> Response {
     response(sessions.page())
 }
 
-async fn join(State(sessions): State<Sessions>, body: String) -> Response {
+async fn join(State(sessions): State<Sessions>, headers: HeaderMap, body: String) -> Response {
     let (sender, reply) = channel();
 
-    sessions.join(&body, move |reply| drop(sender.send(reply)));
+    sessions.join(&body, cookies(&headers), move |reply| drop(sender.send(reply)));
     answer(reply).await
 }
 
-async fn event(State(sessions): State<Sessions>, body: String) -> Response {
+async fn event(State(sessions): State<Sessions>, headers: HeaderMap, body: String) -> Response {
     let (sender, reply) = channel();
 
-    sessions.event(&body, move |reply| drop(sender.send(reply)));
+    sessions.event(&body, cookies(&headers), move |reply| drop(sender.send(reply)));
     answer(reply).await
 }
 

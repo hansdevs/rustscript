@@ -1,7 +1,9 @@
 # Build artifacts
 /target/
+/dist/
 examples/*/dist/
 website/dist/
+*.vsix
 
 # OS files
 .DS_Store

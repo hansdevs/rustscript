@@ -22,10 +22,39 @@
   let wasm;
   let overlay;
   let emit;
+  let tick;
   let visit = () => {};
-  let pages = new Set();
+  let pages = [];
 
   const clean = (path) => path.replace(/(.)\/+$/, "$1");
+  const address = () => clean(location.pathname) + location.search;
+
+  const fits = (pattern, path) => {
+    const wanted = pattern.split("/");
+    const given = path.split("/");
+
+    return wanted.length === given.length && wanted.every((part, at) => part.startsWith("{") || part === given[at]);
+  };
+
+  const ticks = {
+    frame: (run) => requestAnimationFrame(run),
+    second: (run) => setTimeout(run, 1000),
+  };
+
+  const listen = (node, name) => {
+    const wait = ticks[name];
+
+    if (!wait) return nodes.get(node).addEventListener(name, (event) => send(node, name, event));
+
+    const run = () => {
+      if (!nodes.has(node)) return;
+
+      tick(node, name);
+      wait(run);
+    };
+
+    wait(run);
+  };
 
   const text = (pointer, length) => decoder.decode(new Uint8Array(wasm.memory.buffer, pointer, length));
 
@@ -97,17 +126,14 @@
         nodes.delete(node);
       },
       forget: (node) => nodes.delete(node),
-      listen: (node, pointer, length) => {
-        const name = text(pointer, length);
-        nodes.get(node).addEventListener(name, (event) => send(node, name, event));
-      },
+      listen: (node, pointer, length) => listen(node, text(pointer, length)),
       set_stylesheet: (pointer, length) => (stylesheet.textContent = text(pointer, length)),
       set_title: (pointer, length) => (document.title = text(pointer, length)),
       print: (pointer, length) => console.log(text(pointer, length)),
       report: (pointer, length) => report(text(pointer, length)),
       now: () => performance.now(),
       copy: (pointer, length) => navigator.clipboard?.writeText(text(pointer, length)).catch(() => {}),
-      pages: (pointer, length) => (pages = new Set(text(pointer, length).split("\n"))),
+      pages: (pointer, length) => (pages = text(pointer, length).split("\n")),
     },
   };
 
@@ -122,15 +148,18 @@
     const plain = !event.defaultPrevented && !event.button && !event.metaKey && !event.ctrlKey && !event.shiftKey;
 
     if (!link || !plain || link.target || link.origin !== location.origin) return;
-    if (!pages.has(clean(link.pathname)) || link.pathname === location.pathname) return;
+    const known = pages.some((pattern) => fits(pattern, clean(link.pathname)));
+    const here = link.pathname + link.search === location.pathname + location.search;
+
+    if (!known || here) return;
 
     event.preventDefault();
     history.pushState(null, "", link.href);
-    visit(clean(location.pathname));
+    visit(address());
     scrollTo(0, 0);
   });
 
-  addEventListener("popstate", () => visit(clean(location.pathname)));
+  addEventListener("popstate", () => visit(address()));
 
   const { app, bundle, live, server } = script.dataset;
 
@@ -140,7 +169,7 @@
 
     const apply = {
       session: (id) => (session = id),
-      pages: (paths) => (pages = new Set(paths.split("\n"))),
+      pages: (paths) => (pages = paths.split("\n")),
       element: (id, tag) => nodes.set(id, document.createElement(tag)),
       text: (id, value) => nodes.set(id, document.createTextNode(value)),
       set_text: (id, value) => (nodes.get(id).data = value),
@@ -153,7 +182,7 @@
         nodes.delete(id);
       },
       forget: (id) => nodes.delete(id),
-      listen: (id, name) => nodes.get(id).addEventListener(name, (event) => send(id, name, event)),
+      listen,
       stylesheet: (css) => (stylesheet.textContent = css),
       title: (title) => (document.title = title),
       copy: (value) => navigator.clipboard?.writeText(value).catch(() => {}),
@@ -190,18 +219,28 @@
 
     addEventListener("pagehide", () => navigator.sendBeacon(`${server}/leave`, session));
 
+    let ticking = false;
+
+    tick = (node, name) => {
+      if (ticking) return;
+
+      ticking = true;
+      call("event", [session, node, name, "", 0, ""].join("\n")).then(() => (ticking = false));
+    };
+
     visit = (path) => emit(0, "visit", path, "", 0);
 
-    return call("join", clean(location.pathname));
+    return call("join", address());
   }
 
   emit = (node, name, value, key, checked) =>
     wasm.rustscript_dispatch(node, ...pass(name), ...pass(value), ...pass(key), checked);
 
   wasm = (await WebAssembly.instantiateStreaming(fetch(app), imports)).instance.exports;
+  tick = (node, name) => emit(node, name, "", "", 0);
   visit = (path) => wasm.rustscript_navigate(...pass(path));
 
-  visit(clean(location.pathname));
+  visit(address());
   wasm.rustscript_start();
 
   if (bundle) await load(bundle);

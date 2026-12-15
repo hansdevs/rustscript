@@ -6,6 +6,12 @@ use crate::value::Value;
 
 pub type HostResult = Result<Value, String>;
 
+pub const FAILED: char = '\u{1}';
+
+pub fn failure(problem: &dyn std::fmt::Display) -> String {
+    format!("{FAILED}{problem}")
+}
+
 type PureFn = Box<dyn Fn(&[Value]) -> HostResult>;
 type QueryFn = Box<dyn Fn(&dyn Any, &[Value]) -> HostResult>;
 type ActionFn = Box<dyn Fn(&mut dyn Any, &[Value]) -> HostResult>;

@@ -31,13 +31,13 @@ pub struct Rendered {
     pub handlers: Vec<Bound>,
 }
 
-pub fn render(page: &Page, interpreter: &mut Interpreter) -> Outcome<Rendered> {
+pub fn render(page: &Page, scope: Scope, interpreter: &mut Interpreter) -> Outcome<Rendered> {
     let mut renderer = Renderer {
         interpreter,
         handlers: Vec::new(),
     };
 
-    renderer.interpreter.push_frame(Scope::new());
+    renderer.interpreter.push_frame(scope);
     let title = renderer.title(page);
     let root = renderer.page(page);
     renderer.interpreter.pop_frame();
