@@ -207,6 +207,12 @@ fn handle(mut stream: TcpStream, shared: Shared, root: PathBuf) {
         ),
         other => match static_file(&root, other) {
             Some((path, content)) => respond(&mut stream, "200 OK", content_type(&path), &content),
+            None if !other.rsplit('/').next().unwrap_or_default().contains('.') => respond(
+                &mut stream,
+                "200 OK",
+                "text/html; charset=utf-8",
+                site.index.as_bytes(),
+            ),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"not found"),
         },
     }

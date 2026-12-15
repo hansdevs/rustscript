@@ -9,14 +9,57 @@ pub struct Program {
     pub sources: SourceMap,
 }
 
+pub fn clean_path(path: &str) -> String {
+    let path = path
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(path)
+        .trim_end_matches('/');
+
+    match path.is_empty() {
+        true => "/".to_string(),
+        false => path.to_string(),
+    }
+}
+
+impl Expr {
+    pub fn fixed_text(&self) -> Option<String> {
+        let ExprKind::Text(parts) = &self.kind else {
+            return None;
+        };
+
+        parts
+            .iter()
+            .map(|part| match part {
+                TextPart::Literal(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
 impl Program {
-    pub fn page(&self) -> Option<&Page> {
+    pub fn pages(&self) -> impl Iterator<Item = &Page> {
         self.statements
             .iter()
-            .find_map(|statement| match &statement.kind {
+            .filter_map(|statement| match &statement.kind {
                 StmtKind::Page(page) => Some(page),
                 _ => None,
             })
+    }
+
+    pub fn page(&self) -> Option<&Page> {
+        self.pages().next()
+    }
+
+    pub fn page_at(&self, path: &str) -> Option<&Page> {
+        self.pages()
+            .find(|page| page.path.as_deref() == Some(path))
+            .or_else(|| self.pages().find(|page| page.path.is_none()))
+    }
+
+    pub fn paths(&self) -> Vec<String> {
+        self.pages().filter_map(|page| page.path.clone()).collect()
     }
 
     pub fn fixed_title(&self) -> Option<String> {
@@ -210,6 +253,7 @@ impl BinaryOp {
 
 #[derive(Debug, Clone, Default)]
 pub struct Page {
+    pub path: Option<String>,
     pub title: Option<Expr>,
     pub styles: Vec<StyleProp>,
     pub children: Vec<Element>,

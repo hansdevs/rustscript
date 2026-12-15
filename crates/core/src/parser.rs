@@ -2,11 +2,13 @@ use std::rc::Rc;
 
 use crate::ast::{
     Attribute, BinaryOp, Element, Expr, ExprKind, Function, Handler, Name, Page, Stmt, StmtKind, StyleProp,
-    Tag, Target, TextPart, UnaryOp,
+    Tag, Target, TextPart, UnaryOp, clean_path,
 };
 use crate::lexer::Lexer;
 use crate::source::{Fault, Outcome, Span};
 use crate::token::{Piece, Spanned, Token, as_word, describe, is_tag};
+
+const ADDRESS: &str = "a page's address is plain text that starts with '/', like page \"/about\"";
 
 pub struct Parser {
     tokens: Vec<Spanned>,
@@ -325,9 +327,20 @@ impl Parser {
 
     fn page(&mut self) -> Outcome<StmtKind> {
         self.advance();
-        self.expect(Token::LeftBrace)?;
 
         let mut page = Page::default();
+
+        if !self.check(&Token::LeftBrace) {
+            let span = self.span();
+            let address = self.expression()?.fixed_text();
+
+            page.path = match address {
+                Some(path) if path.starts_with('/') => Some(clean_path(&path)),
+                _ => return Err(Fault::new(span, ADDRESS)),
+            };
+        }
+
+        self.expect(Token::LeftBrace)?;
 
         while !self.check(&Token::RightBrace) {
             if self.check(&Token::Style) {

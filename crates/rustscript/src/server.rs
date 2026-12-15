@@ -25,6 +25,7 @@ const IDLE: Duration = Duration::from_secs(30 * 60);
 const PATIENCE: Duration = Duration::from_secs(5);
 const LONGEST_ARGUMENT: usize = 40;
 const PORTS_TO_TRY: u16 = 20;
+const VISIT: &str = "visit";
 
 const TOO_MUCH: &str = "your PC is not that good.";
 const FULL: &str = "This server is at its memory cap. Try again in a minute.";
@@ -310,7 +311,7 @@ impl Reply {
 pub type Respond = Box<dyn FnOnce(Reply) + Send>;
 
 enum Job {
-    Join(u64, Respond),
+    Join(u64, String, Respond),
     Event(u64, String, Respond),
     Leave(u64),
 }
@@ -397,8 +398,12 @@ impl Visitor {
         Reply::new(200, JSON, self.dom.take())
     }
 
-    fn join(&mut self, session: u64, log: Log) -> Reply {
+    fn join(&mut self, session: u64, path: &str, log: Log) -> Reply {
+        let pages = self.app.paths().join("\n");
+
+        self.app.set_path(path);
         self.dom.send("session", &[Part::Text(&session.to_string())]);
+        self.dom.send("pages", &[Part::Text(&pages)]);
 
         let outcome = self.app.start(&mut self.dom);
 
@@ -421,7 +426,15 @@ impl Visitor {
         };
 
         let before = Instant::now();
-        let outcome = self.app.dispatch(&mut self.dom, NodeId(node), name, &data);
+        let outcome = match name {
+            VISIT => self.app.navigate(&mut self.dom, &data.value),
+            _ => self.app.dispatch(&mut self.dom, NodeId(node), name, &data),
+        };
+
+        let quiet = match name {
+            VISIT => data.value.as_str(),
+            _ => "page only",
+        };
         let took = format!("{:.0?}", before.elapsed());
 
         self.seen = Instant::now();
@@ -430,7 +443,7 @@ impl Visitor {
         let calls: Vec<String> = self.calls.borrow_mut().drain(..).collect();
 
         let ran = match calls.is_empty() {
-            true => log.paint("2", &format!("{:<22}", "page only")),
+            true => log.paint("2", &format!("{quiet:<22}")),
             false => log.paint("38;5;208", &format!("{:<22}", calls.join(", "))),
         };
 
@@ -446,15 +459,15 @@ fn work(jobs: Receiver<Job>, build: fn() -> App, log: Log, cap: u64) {
 
     for job in jobs {
         match job {
-            Job::Join(_, respond) if used() > cap => {
+            Job::Join(_, _, respond) if used() > cap => {
                 log.say(&log.paint("31", "memory cap reached, a visitor was turned away"));
                 respond(Reply::new(503, TEXT, FULL));
             }
 
-            Job::Join(session, respond) => {
+            Job::Join(session, path, respond) => {
                 let mut visitor = Visitor::new(build, log);
 
-                respond(visitor.join(session, log));
+                respond(visitor.join(session, &path, log));
                 log.event(visitor.number, "joined", &log.paint("2", &size(used())));
                 visitors.insert(session, visitor);
             }
@@ -522,10 +535,13 @@ impl Sessions {
         Reply::new(200, HTML, &*self.page)
     }
 
-    pub fn join(&self, respond: impl FnOnce(Reply) + Send + 'static) {
+    pub fn join(&self, path: &str, respond: impl FnOnce(Reply) + Send + 'static) {
         let session = fresh_session();
 
-        drop(self.worker(session).send(Job::Join(session, Box::new(respond))));
+        drop(
+            self.worker(session)
+                .send(Job::Join(session, path.to_string(), Box::new(respond))),
+        );
     }
 
     pub fn event(&self, body: &str, respond: impl FnOnce(Reply) + Send + 'static) {
@@ -579,8 +595,8 @@ fn route(mut stream: TcpStream, sessions: &Sessions) {
     let answer = move |reply: Reply| send(stream, reply);
 
     match (request.method.as_str(), request.path.as_str()) {
-        ("GET", "/") => answer(sessions.page()),
-        ("POST", "/rustscript/join") => sessions.join(answer),
+        ("GET", path) if !path.starts_with("/rustscript/") => answer(sessions.page()),
+        ("POST", "/rustscript/join") => sessions.join(&request.body, answer),
         ("POST", "/rustscript/event") => sessions.event(&request.body, answer),
         ("POST", "/rustscript/leave") => {
             sessions.leave(&request.body);

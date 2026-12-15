@@ -98,7 +98,7 @@ impl Checker<'_> {
             }
         }
 
-        let mut pages = program
+        let pages = program
             .statements
             .iter()
             .filter_map(|statement| match &statement.kind {
@@ -106,12 +106,26 @@ impl Checker<'_> {
                 _ => None,
             });
 
-        if let Some((page, _)) = pages.next() {
-            self.page(page);
-        }
+        let mut claimed: Vec<Option<&str>> = Vec::new();
 
-        if let Some((_, span)) = pages.next() {
-            self.fault(span, "a program can only have one page block");
+        for (page, span) in pages {
+            let path = page.path.as_deref();
+
+            match path {
+                Some(path) if claimed.contains(&Some(path)) => {
+                    self.fault(span, format!("two pages have the address '{path}'"));
+                }
+                None if claimed.contains(&None) => {
+                    self.fault(
+                        span,
+                        "only one page can go without an address; give the others one, like page \"/about\"",
+                    );
+                }
+                _ => {}
+            }
+
+            claimed.push(path);
+            self.page(page);
         }
     }
 

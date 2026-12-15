@@ -26,10 +26,10 @@ async fn page(State(sessions): State<Sessions>) -> Response {
     response(sessions.page())
 }
 
-async fn join(State(sessions): State<Sessions>) -> Response {
+async fn join(State(sessions): State<Sessions>, body: String) -> Response {
     let (sender, reply) = channel();
 
-    sessions.join(move |reply| drop(sender.send(reply)));
+    sessions.join(&body, move |reply| drop(sender.send(reply)));
     answer(reply).await
 }
 
@@ -51,5 +51,6 @@ pub fn router(build: fn() -> App, title: &str) -> Router {
         .route("/rustscript/join", post(join))
         .route("/rustscript/event", post(event))
         .route("/rustscript/leave", post(leave))
+        .fallback(page)
         .with_state(Sessions::new(build, title))
 }

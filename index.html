@@ -22,6 +22,10 @@
   let wasm;
   let overlay;
   let emit;
+  let visit = () => {};
+  let pages = new Set();
+
+  const clean = (path) => path.replace(/(.)\/+$/, "$1");
 
   const text = (pointer, length) => decoder.decode(new Uint8Array(wasm.memory.buffer, pointer, length));
 
@@ -103,6 +107,7 @@
       report: (pointer, length) => report(text(pointer, length)),
       now: () => performance.now(),
       copy: (pointer, length) => navigator.clipboard?.writeText(text(pointer, length)).catch(() => {}),
+      pages: (pointer, length) => (pages = new Set(text(pointer, length).split("\n"))),
     },
   };
 
@@ -112,6 +117,21 @@
     if (response.ok) wasm.rustscript_load(...pass(await response.text()));
   };
 
+  addEventListener("click", (event) => {
+    const link = event.target.closest?.("a[href]");
+    const plain = !event.defaultPrevented && !event.button && !event.metaKey && !event.ctrlKey && !event.shiftKey;
+
+    if (!link || !plain || link.target || link.origin !== location.origin) return;
+    if (!pages.has(clean(link.pathname)) || link.pathname === location.pathname) return;
+
+    event.preventDefault();
+    history.pushState(null, "", link.href);
+    visit(clean(location.pathname));
+    scrollTo(0, 0);
+  });
+
+  addEventListener("popstate", () => visit(clean(location.pathname)));
+
   const { app, bundle, live, server } = script.dataset;
 
   if (server) {
@@ -120,6 +140,7 @@
 
     const apply = {
       session: (id) => (session = id),
+      pages: (paths) => (pages = new Set(paths.split("\n"))),
       element: (id, tag) => nodes.set(id, document.createElement(tag)),
       text: (id, value) => nodes.set(id, document.createTextNode(value)),
       set_text: (id, value) => (nodes.get(id).data = value),
@@ -169,13 +190,18 @@
 
     addEventListener("pagehide", () => navigator.sendBeacon(`${server}/leave`, session));
 
-    return call("join", "");
+    visit = (path) => emit(0, "visit", path, "", 0);
+
+    return call("join", clean(location.pathname));
   }
 
   emit = (node, name, value, key, checked) =>
     wasm.rustscript_dispatch(node, ...pass(name), ...pass(value), ...pass(key), checked);
 
   wasm = (await WebAssembly.instantiateStreaming(fetch(app), imports)).instance.exports;
+  visit = (path) => wasm.rustscript_navigate(...pass(path));
+
+  visit(clean(location.pathname));
   wasm.rustscript_start();
 
   if (bundle) await load(bundle);

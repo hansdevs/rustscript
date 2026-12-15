@@ -29,6 +29,7 @@ mod bridge {
         pub fn report(text: *const u8, length: usize);
         pub fn now() -> f64;
         pub fn copy(text: *const u8, length: usize);
+        pub fn pages(paths: *const u8, length: usize);
     }
 }
 
@@ -109,6 +110,7 @@ impl Dom for WebDom {
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
     static REPORTING: Cell<bool> = const { Cell::new(false) };
+    static PATH: RefCell<String> = RefCell::new(String::from("/"));
 }
 
 fn hooks() -> Hooks {
@@ -146,10 +148,18 @@ fn received(pointer: *mut u8, length: usize) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+fn announce_pages(app: &App) {
+    let paths = app.paths().join("\n");
+
+    unsafe { bridge::pages(paths.as_ptr(), paths.len()) }
+}
+
 pub fn start(build: fn() -> App) {
     let mut app = build();
 
     app.set_hooks(hooks());
+    app.set_path(&PATH.with(|path| path.borrow().clone()));
+    announce_pages(&app);
 
     let started = app.start(&mut WebDom).map_err(|problem| vec![problem]);
 
@@ -198,6 +208,18 @@ pub extern "C" fn rustscript_load(bundle: *mut u8, length: usize) {
 
     with_app(|app| {
         let bundle = Bundle::decode(&encoded).map_err(|problem| vec![Diagnostic::general(problem)])?;
-        app.reload(&bundle, &mut WebDom)
+        let reloaded = app.reload(&bundle, &mut WebDom);
+
+        announce_pages(app);
+        reloaded
     });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscript_navigate(path: *mut u8, length: usize) {
+    let path = received(path, length);
+
+    PATH.with(|kept| kept.borrow_mut().clone_from(&path));
+
+    with_app(|app| app.navigate(&mut WebDom, &path).map_err(|problem| vec![problem]));
 }

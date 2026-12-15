@@ -103,6 +103,22 @@ page {
 }
 ```
 
+Give a page an address and an app can have several. A link to another page switches to it without reloading, so variables keep their values, and the back button works.
+```rsx
+page "/" {
+    title: "Home"
+    h1 "Home"
+    a "About" { href: "/about" }
+}
+
+page "/about" {
+    title: "About"
+    h1 "About"
+    a "Home" { href: "/" }
+}
+```
+A page with no address shows for every address no other page has. That makes it the place for a "not found" message.
+
 ## Events
 Put what should happen inside `on`. Change a variable and the page updates itself.
 ```rsx
@@ -191,7 +207,7 @@ If the page and the Rust stop agreeing, the build stops and tells you where, in 
 
 ## JavaScript
 You do not write any, and none is made from your code.
-Browsers will not let WebAssembly touch the page without some, so about 6 KB of it ships inside the page. It is the same 6 KB for every app.
+Browsers will not let WebAssembly touch the page without some, so about 8 KB of it ships inside the page. It is the same 8 KB for every app.
 
 ## Without a browser
 The same app opens in a normal window. No browser and no JavaScript engine are involved.
@@ -221,7 +237,7 @@ button[data-busy] { opacity: 0.5; }
 ```
 
 ## With axum
-The built-in server only serves your app. When you also need API routes, webhooks or anything else a web server does, put the app inside axum.
+The built-in server only serves your app. When you also need API routes, webhooks or anything else a web server does, put the app inside [axum](https://docs.rs/axum/latest/axum/).
 Add `features = ["axum"]` to the `rustscript` line in `Cargo.toml`, then add axum and tokio below it.
 ```toml
 axum = "0.8"
@@ -298,9 +314,10 @@ These are all the commands. Each takes a folder or a `.rsx` file, and uses the f
 
 ## Not there yet
 - Version 0.2 is not tagged, and the crates are not on crates.io.
-- Running on a server is new. It has no live reload, one page per app, no logins, and it cannot change a page until its visitor does something.
+- Running on a server is new. It has no live reload, no logins, and it cannot change a page until its visitor does something.
 - Rust shares the one thread that draws the page, so a slow function freezes the page until it returns.
 - Components that take parameters.
+- A page cannot read the query string yet, or take part of its address as a value.
 - A reordered list is redrawn row by row, because rows have no keys.
 - The native window does not draw the grey hint text in empty text boxes.
 
@@ -310,7 +327,8 @@ These are all the commands. Each takes a folder or a `.rsx` file, and uses the f
 - Rebuilt from scratch as the front end for Rust. The JavaScript generator is gone.
 - A `.rsx` page pairs with a Rust module, and the build checks one against the other.
 - Runs in the browser as WebAssembly, or in a normal window with no JavaScript engine.
-- Runs on a server with `run server`, or inside axum next to your own routes.
+- Runs on a server with `run server`, or inside [axum](https://docs.rs/axum/latest/axum/) next to your own routes.
+- An app can have several pages, each with its own address.
 - The page updates only what changed, so a text box keeps its cursor.
 - Errors name the file, the line and the column.
 - New commands: `new`, `dev`, `build`, `run`, `run server`, `check` and `shot`.

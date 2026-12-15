@@ -422,3 +422,59 @@ fn a_page_can_be_sent_as_messages() {
     assert_eq!(dom.take(), "[[\"set_text\",4,\"1\"]]");
     assert_eq!(dom.take(), "[]");
 }
+
+#[test]
+fn an_app_can_have_several_pages() {
+    let mut session = Session::start(
+        r#"
+        let visits = 0
+
+        page "/" {
+            h1 "Home"
+            button "Count" { on click { visits += 1 } }
+        }
+
+        page "/about" {
+            title: "About"
+            h1 "About {visits}"
+        }
+
+        page {
+            h1 "Nothing here"
+        }
+        "#,
+    );
+
+    assert_eq!(session.html(), "<h1>Home</h1><button>Count</button>");
+    assert_eq!(session.app.paths(), ["/", "/about"]);
+
+    session.click("button", "Count");
+    session
+        .app
+        .navigate(&mut session.dom, "/about/?from=home")
+        .unwrap();
+
+    assert_eq!(session.html(), "<h1>About 1</h1>");
+    assert_eq!(session.dom.title(), "About");
+
+    session.app.navigate(&mut session.dom, "/missing").unwrap();
+
+    assert_eq!(session.html(), "<h1>Nothing here</h1>");
+}
+
+#[test]
+fn pages_cannot_share_an_address() {
+    let shared = common::problems("page \"/a\" { p \"one\" }\npage \"/a\" { p \"two\" }");
+    let bare = common::problems("page { p \"one\" }\npage { p \"two\" }");
+    let relative = common::problems("page \"about\" { p \"one\" }");
+
+    assert!(
+        shared[0].contains("two pages have the address '/a'"),
+        "{shared:?}"
+    );
+    assert!(
+        bare[0].contains("only one page can go without an address"),
+        "{bare:?}"
+    );
+    assert!(relative[0].contains("starts with '/'"), "{relative:?}");
+}

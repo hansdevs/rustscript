@@ -1,4 +1,4 @@
-use crate::ast::{Page, Program};
+use crate::ast::{Page, Program, clean_path};
 use crate::builtins::Hooks;
 use crate::bundle::{Bundle, Loader, link};
 use crate::check::check;
@@ -19,6 +19,7 @@ pub struct App {
     tree: Option<Tree>,
     handlers: Vec<Bound>,
     title: Option<String>,
+    path: String,
 }
 
 fn load(entry: &str, loader: &dyn Loader, contract: &Contract) -> Result<(Program, Bundle), Vec<Diagnostic>> {
@@ -43,6 +44,7 @@ impl App {
             tree: None,
             handlers: Vec::new(),
             title: None,
+            path: "/".to_string(),
         })
     }
 
@@ -62,7 +64,21 @@ impl App {
             tree: None,
             handlers: Vec::new(),
             title: None,
+            path: "/".to_string(),
         }
+    }
+
+    pub fn set_path(&mut self, path: &str) {
+        self.path = clean_path(path);
+    }
+
+    pub fn paths(&self) -> Vec<String> {
+        self.program.paths()
+    }
+
+    pub fn navigate(&mut self, dom: &mut dyn Dom, path: &str) -> Result<(), Diagnostic> {
+        self.set_path(path);
+        self.refresh(dom)
     }
 
     pub fn set_hooks(&mut self, hooks: Hooks) {
@@ -153,7 +169,7 @@ impl App {
 
     fn refresh(&mut self, dom: &mut dyn Dom) -> Result<(), Diagnostic> {
         let empty = Page::default();
-        let page = self.program.page().unwrap_or(&empty);
+        let page = self.program.page_at(&self.path).unwrap_or(&empty);
 
         let rendered =
             render(page, &mut self.interpreter).map_err(|fault| self.program.sources.diagnostic(&fault))?;

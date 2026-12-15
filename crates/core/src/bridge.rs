@@ -26,5 +26,5 @@ pub fn page(title: &str, icon: &str, settings: &str) -> String {
 }
 
 pub fn server_page(title: &str) -> String {
-    page(title, NO_ICON, "data-server=\"rustscript\"")
+    page(title, NO_ICON, "data-server=\"/rustscript\"")
 }
