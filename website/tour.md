@@ -214,6 +214,15 @@ Add `r4` to cap its memory at 4 GiB and `c4` to keep it to 4 cores.
 ```sh
 rustscript run server r4 c4
 ```
+The app can also sit inside a server you write yourself. This puts it in axum next to an API route of your own, so the page and the API are one program.
+```rust
+let app = rustscript::axum::router(counter::app, "Counter")
+    .route("/api/total", get(total));
+```
+While a call is on its way to the server, the element that sent it and the page's `body` carry `data-busy`. Style that to show something is happening.
+```css
+button[data-busy] { opacity: 0.5; }
+```
 
 ## Live reload
 Save a `.rsx` or `.css` file and the page updates where it stands, without losing what you typed. Save a `.rs` file and the Rust is rebuilt.
@@ -267,7 +276,7 @@ These are all the commands. Each takes a folder or a `.rsx` file, and uses the f
 
 ## Not there yet
 - Version 0.2 is not tagged, and the crates are not on crates.io.
-- `run server` is new. It has no live reload, answers on this machine only, and cannot change a page until its visitor does something.
+- Running on a server is new. It has no live reload, one page per app, no logins, and it cannot change a page until its visitor does something.
 - Rust shares the one thread that draws the page, so a slow function freezes the page until it returns.
 - Components that take parameters.
 - A reordered list is redrawn row by row, because rows have no keys.

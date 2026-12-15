@@ -1,0 +1,13 @@
+button {
+  padding: 8px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+
+button[data-busy] {
+  opacity: 0.5;
+}
+
+body[data-busy] {
+  cursor: progress;
+}

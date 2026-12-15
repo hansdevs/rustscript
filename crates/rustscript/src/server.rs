@@ -7,11 +7,13 @@ use std::io::{IsTerminal, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Command, ExitCode};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use rustscript_core::bridge;
 use rustscript_core::remote::Part;
 use rustscript_core::{App, EventData, Hooks, NodeId, RemoteDom, Value};
 
@@ -285,21 +287,31 @@ fn receive(stream: &mut TcpStream) -> Option<Request> {
     })
 }
 
-fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &str) {
-    let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {}\r\n\
-         Cache-Control: no-store\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
+const JSON: &str = "application/json; charset=utf-8";
+const HTML: &str = "text/html; charset=utf-8";
+const TEXT: &str = "text/plain; charset=utf-8";
 
-    let _ = stream
-        .write_all(head.as_bytes())
-        .and_then(|()| stream.write_all(body.as_bytes()));
+pub struct Reply {
+    pub status: u16,
+    pub kind: &'static str,
+    pub body: String,
 }
 
+impl Reply {
+    fn new(status: u16, kind: &'static str, body: impl Into<String>) -> Reply {
+        Reply {
+            status,
+            kind,
+            body: body.into(),
+        }
+    }
+}
+
+pub type Respond = Box<dyn FnOnce(Reply) + Send>;
+
 enum Job {
-    Join(TcpStream, u64),
-    Event(TcpStream, u64, String),
+    Join(u64, Respond),
+    Event(u64, String, Respond),
     Leave(u64),
 }
 
@@ -377,25 +389,25 @@ impl Visitor {
         }
     }
 
-    fn reply(&mut self, stream: &mut TcpStream) {
+    fn reply(&mut self) -> Reply {
         for text in self.copies.borrow_mut().drain(..) {
             self.dom.send("copy", &[Part::Text(&text)]);
         }
 
-        respond(stream, "200 OK", "application/json", &self.dom.take());
+        Reply::new(200, JSON, self.dom.take())
     }
 
-    fn join(&mut self, stream: &mut TcpStream, session: u64, log: Log) {
+    fn join(&mut self, session: u64, log: Log) -> Reply {
         self.dom.send("session", &[Part::Text(&session.to_string())]);
 
         let outcome = self.app.start(&mut self.dom);
 
         self.settle(outcome, log);
         self.calls.borrow_mut().clear();
-        self.reply(stream);
+        self.reply()
     }
 
-    fn handle(&mut self, stream: &mut TcpStream, event: &str, log: Log) {
+    fn handle(&mut self, event: &str, log: Log) -> Reply {
         let mut parts = event.splitn(5, '\n');
         let mut part = || parts.next().unwrap_or_default();
 
@@ -410,11 +422,10 @@ impl Visitor {
 
         let before = Instant::now();
         let outcome = self.app.dispatch(&mut self.dom, NodeId(node), name, &data);
-        let took = before.elapsed();
+        let took = format!("{:.0?}", before.elapsed());
 
         self.seen = Instant::now();
         self.settle(outcome, log);
-        self.reply(stream);
 
         let calls: Vec<String> = self.calls.borrow_mut().drain(..).collect();
 
@@ -423,16 +434,10 @@ impl Visitor {
             false => log.paint("38;5;208", &format!("{:<22}", calls.join(", "))),
         };
 
-        let took = format!("{took:.0?}");
+        let cost = log.paint("2", &format!("{took:>6}  {}", size(used())));
 
-        log.event(
-            self.number,
-            name,
-            &format!(
-                "{ran}  {}",
-                log.paint("2", &format!("{took:>6}  {}", size(used())))
-            ),
-        );
+        log.event(self.number, name, &format!("{ran}  {cost}"));
+        self.reply()
     }
 }
 
@@ -441,22 +446,22 @@ fn work(jobs: Receiver<Job>, build: fn() -> App, log: Log, cap: u64) {
 
     for job in jobs {
         match job {
-            Job::Join(mut stream, _) if used() > cap => {
+            Job::Join(_, respond) if used() > cap => {
                 log.say(&log.paint("31", "memory cap reached, a visitor was turned away"));
-                respond(&mut stream, "503 Service Unavailable", "text/plain", FULL);
+                respond(Reply::new(503, TEXT, FULL));
             }
 
-            Job::Join(mut stream, session) => {
+            Job::Join(session, respond) => {
                 let mut visitor = Visitor::new(build, log);
 
-                visitor.join(&mut stream, session, log);
+                respond(visitor.join(session, log));
                 log.event(visitor.number, "joined", &log.paint("2", &size(used())));
                 visitors.insert(session, visitor);
             }
 
-            Job::Event(mut stream, session, event) => match visitors.get_mut(&session) {
-                Some(visitor) => visitor.handle(&mut stream, &event, log),
-                None => respond(&mut stream, "410 Gone", "text/plain", GONE),
+            Job::Event(session, event, respond) => match visitors.get_mut(&session) {
+                Some(visitor) => respond(visitor.handle(&event, log)),
+                None => respond(Reply::new(410, TEXT, GONE)),
             },
 
             Job::Leave(session) => {
@@ -482,43 +487,107 @@ fn fresh_session() -> u64 {
     RandomState::new().build_hasher().finish() >> 1
 }
 
-fn route(mut stream: TcpStream, workers: &[Sender<Job>], shell: &str) {
+#[derive(Clone)]
+pub struct Sessions {
+    workers: Arc<Vec<Sender<Job>>>,
+    page: Arc<str>,
+}
+
+impl Sessions {
+    pub fn new(build: fn() -> App, title: &str) -> Sessions {
+        let log = Log::new();
+        let limits = limits(log);
+
+        let workers = (0..limits.cores)
+            .map(|_| {
+                let (sender, jobs) = channel();
+                let cap = limits.memory;
+
+                thread::spawn(move || work(jobs, build, log, cap));
+                sender
+            })
+            .collect();
+
+        Sessions {
+            workers: Arc::new(workers),
+            page: bridge::server_page(title).into(),
+        }
+    }
+
+    fn worker(&self, session: u64) -> &Sender<Job> {
+        &self.workers[(session % self.workers.len() as u64) as usize]
+    }
+
+    pub fn page(&self) -> Reply {
+        Reply::new(200, HTML, &*self.page)
+    }
+
+    pub fn join(&self, respond: impl FnOnce(Reply) + Send + 'static) {
+        let session = fresh_session();
+
+        drop(self.worker(session).send(Job::Join(session, Box::new(respond))));
+    }
+
+    pub fn event(&self, body: &str, respond: impl FnOnce(Reply) + Send + 'static) {
+        let (first, rest) = body.split_once('\n').unwrap_or((body, ""));
+
+        match first.trim().parse::<u64>() {
+            Ok(session) => {
+                let job = Job::Event(session, rest.to_string(), Box::new(respond));
+                drop(self.worker(session).send(job));
+            }
+            Err(_) => respond(Reply::new(410, TEXT, GONE)),
+        }
+    }
+
+    pub fn leave(&self, body: &str) {
+        if let Ok(session) = body.trim().parse::<u64>() {
+            drop(self.worker(session).send(Job::Leave(session)));
+        }
+    }
+}
+
+fn status_line(status: u16) -> &'static str {
+    match status {
+        200 => "200 OK",
+        204 => "204 No Content",
+        404 => "404 Not Found",
+        410 => "410 Gone",
+        503 => "503 Service Unavailable",
+        _ => "500 Internal Server Error",
+    }
+}
+
+fn send(mut stream: TcpStream, reply: Reply) {
+    let head = format!(
+        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        status_line(reply.status),
+        reply.kind,
+        reply.body.len()
+    );
+
+    let _ = stream
+        .write_all(head.as_bytes())
+        .and_then(|()| stream.write_all(reply.body.as_bytes()));
+}
+
+fn route(mut stream: TcpStream, sessions: &Sessions) {
     let Some(request) = receive(&mut stream) else {
         return;
     };
 
-    let (first, rest) = request.body.split_once('\n').unwrap_or((&request.body, ""));
-    let session: Option<u64> = first.trim().parse().ok();
-    let worker = |session: u64| &workers[(session % workers.len() as u64) as usize];
+    let answer = move |reply: Reply| send(stream, reply);
 
-    let job = match (request.method.as_str(), request.path.as_str(), session) {
-        ("GET", "/", _) => return respond(&mut stream, "200 OK", "text/html", shell),
-
-        ("POST", "/rustscript/join", _) => {
-            let session = fresh_session();
-            worker(session).send(Job::Join(stream, session))
+    match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/") => answer(sessions.page()),
+        ("POST", "/rustscript/join") => sessions.join(answer),
+        ("POST", "/rustscript/event") => sessions.event(&request.body, answer),
+        ("POST", "/rustscript/leave") => {
+            sessions.leave(&request.body);
+            answer(Reply::new(204, TEXT, ""));
         }
-
-        ("POST", "/rustscript/event", Some(session)) => {
-            worker(session).send(Job::Event(stream, session, rest.to_string()))
-        }
-
-        ("POST", "/rustscript/leave", Some(session)) => {
-            respond(&mut stream, "204 No Content", "text/plain", "");
-            worker(session).send(Job::Leave(session))
-        }
-
-        _ => {
-            return respond(
-                &mut stream,
-                "404 Not Found",
-                "text/plain",
-                "There is nothing here.",
-            );
-        }
-    };
-
-    drop(job);
+        _ => answer(Reply::new(404, TEXT, "There is nothing here.")),
+    }
 }
 
 fn open(first: u16) -> Result<(TcpListener, u16), String> {
@@ -533,15 +602,6 @@ fn open(first: u16) -> Result<(TcpListener, u16), String> {
 pub fn serve(build: fn() -> App, title: &str) -> ExitCode {
     let log = Log::new();
     let wanted: u16 = setting("RUSTSCRIPT_PORT").unwrap_or(8080);
-
-    let shell = std::env::var("RUSTSCRIPT_SHELL")
-        .ok()
-        .and_then(|path| std::fs::read_to_string(path).ok());
-
-    let Some(shell) = shell else {
-        eprintln!("start the server with: rustscript run server");
-        return ExitCode::FAILURE;
-    };
 
     let (listener, port) = match open(wanted) {
         Ok(opened) => opened,
@@ -561,20 +621,10 @@ pub fn serve(build: fn() -> App, title: &str) -> ExitCode {
         log.say(&format!("  port    {wanted} is taken, so this one is on {port}"));
     }
 
-    let limits = limits(log);
-
-    let workers: Vec<Sender<Job>> = (0..limits.cores)
-        .map(|_| {
-            let (sender, jobs) = channel();
-            let cap = limits.memory;
-
-            thread::spawn(move || work(jobs, build, log, cap));
-            sender
-        })
-        .collect();
+    let sessions = Sessions::new(build, title);
 
     for stream in listener.incoming().flatten() {
-        route(stream, &workers, &shell);
+        route(stream, &sessions);
     }
 
     ExitCode::SUCCESS

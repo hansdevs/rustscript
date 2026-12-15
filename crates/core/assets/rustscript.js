@@ -143,7 +143,21 @@
     const call = (path, body) =>
       (queue = queue.then(() => ask(path, body)).catch(() => report("The server cannot be reached.")));
 
-    emit = (node, name, value, key, checked) => call("event", [session, node, name, key, checked, value].join("\n"));
+    let waiting = 0;
+
+    const mark = (element, busy) => element.toggleAttribute("data-busy", busy);
+
+    emit = (node, name, value, key, checked) => {
+      const sender = nodes.get(node);
+
+      mark(sender, true);
+      mark(document.body, ++waiting > 0);
+
+      call("event", [session, node, name, key, checked, value].join("\n")).then(() => {
+        mark(sender, false);
+        mark(document.body, --waiting > 0);
+      });
+    };
 
     addEventListener("pagehide", () => navigator.sendBeacon(`${server}/leave`, session));
 

@@ -251,18 +251,12 @@ impl Project {
             );
         }
 
-        let shell = std::env::temp_dir().join(format!("rustscript-server-{}.html", std::process::id()));
-
-        fs::write(&shell, crate::site::server_index(self))
-            .map_err(|error| format!("cannot write '{}': {error}", shell.display()))?;
-
         let mut cargo = self.cargo();
 
         cargo
             .args(["run", "--release", "--quiet"])
             .env("RUSTSCRIPT_SERVER", "1")
-            .env("RUSTSCRIPT_PORT", port.to_string())
-            .env("RUSTSCRIPT_SHELL", &shell);
+            .env("RUSTSCRIPT_PORT", port.to_string());
 
         if let Some(memory) = memory {
             cargo.env("RUSTSCRIPT_MEMORY", memory.to_string());

@@ -1,5 +1,6 @@
 pub mod app;
 pub mod ast;
+pub mod bridge;
 pub mod builtins;
 pub mod bundle;
 pub mod check;

@@ -109,7 +109,7 @@ pub mod places {
         let mut random = Random(0x2545_F491_4F6C_DD1D);
         let mut places: Vec<Place> = (0..TOTAL).map(|_| place(&mut random)).collect();
 
-        places.sort_by(|first, second| second.population.cmp(&first.population));
+        places.sort_by_key(|place| std::cmp::Reverse(place.population));
 
         let keys = places
             .iter()
@@ -150,7 +150,7 @@ pub mod places {
         let mut grouped = String::new();
 
         for (index, digit) in digits.chars().enumerate() {
-            if index > 0 && (digits.len() - index) % 3 == 0 {
+            if index > 0 && (digits.len() - index).is_multiple_of(3) {
                 grouped.push(',');
             }
             grouped.push(digit);

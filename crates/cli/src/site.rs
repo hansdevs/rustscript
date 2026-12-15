@@ -5,8 +5,6 @@ use std::process::Stdio;
 use crate::project::{Kind, Project};
 use crate::sources;
 
-const BRIDGE: &str = include_str!("../assets/rustscript.js");
-
 const RUNTIME: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/runtime.wasm"));
 const TARGET: &str = "wasm32-unknown-unknown";
 
@@ -24,12 +22,6 @@ pub enum Mode {
     Release,
 }
 
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('"', "&quot;")
-}
-
 pub fn index(project: &Project, bundle: bool, live: bool) -> String {
     let bundle = if bundle { " data-bundle=\"app.bundle\"" } else { "" };
     let live = if live { " data-live=\"events\"" } else { "" };
@@ -37,26 +29,8 @@ pub fn index(project: &Project, bundle: bool, live: bool) -> String {
     shell(project, &format!("data-app=\"app.wasm\"{bundle}{live}"))
 }
 
-pub fn server_index(project: &Project) -> String {
-    shell(project, "data-server=\"rustscript\"")
-}
-
 fn shell(project: &Project, settings: &str) -> String {
-    format!(
-        "<!doctype html>\n\
-         <html lang=\"en\">\n\
-         <head>\n\
-         <meta charset=\"utf-8\">\n\
-         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-         <title>{}</title>\n\
-         <link rel=\"icon\" href=\"{}\">\n\
-         <script {settings}>\n{BRIDGE}</script>\n\
-         </head>\n\
-         <body></body>\n\
-         </html>\n",
-        escape(&project.title()),
-        project.icon()
-    )
+    rustscript_core::bridge::page(&project.title(), &project.icon(), settings)
 }
 
 fn artifact(messages: &str) -> Option<PathBuf> {

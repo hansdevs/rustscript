@@ -10,6 +10,9 @@ pub mod web;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod server;
 
+#[cfg(all(feature = "axum", not(target_arch = "wasm32")))]
+pub mod axum;
+
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 mod native;
 
