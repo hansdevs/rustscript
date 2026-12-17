@@ -4,7 +4,7 @@ use std::path::Path;
 use crate::arguments::Starter;
 
 const CHECKOUT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../rustscript");
-const RELEASE: &str = "{ git = \"https://github.com/hansdevs/rustscript\", tag = \"v0.2.1\" }";
+const RELEASE: &str = "{ git = \"https://github.com/hansdevs/rustscript\", tag = \"v0.2.2\" }";
 
 const MANIFEST: &str = include_str!("../templates/Cargo.toml");
 const LIBRARY: &str = include_str!("../templates/lib.rs");

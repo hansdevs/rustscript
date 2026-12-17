@@ -33,7 +33,7 @@ curl -fsSL https://raw.githubusercontent.com/hansdevs/rustscript/main/install.sh
 
 Windows: download `rustscript-windows-x86_64.exe` from the [releases page](https://github.com/hansdevs/rustscript/releases).
 
-The installer verifies the download against the `SHA256SUMS` file published with the release. It installs the newest release into a user folder that is already on your `PATH`, or into `~/.local/bin`. Set `RUSTSCRIPT_VERSION=v0.2.1` to choose the release, or `INSTALL_DIR=~/bin` to choose the folder.
+The installer verifies the download against the `SHA256SUMS` file published with the release. It installs the newest release into a user folder that is already on your `PATH`, or into `~/.local/bin`. Set `RUSTSCRIPT_VERSION=v0.2.2` to choose the release, or `INSTALL_DIR=~/bin` to choose the folder.
 
 A project with Rust behind it also needs Rust 1.88 or newer and `rustup target add wasm32-unknown-unknown`. A page-only project needs neither.
 
@@ -515,7 +515,7 @@ These are under consideration.
 
 ## Version history
 
-### 0.2.1, December 17, 2026
+### 0.2.2, December 17, 2026
 
 - Components with parameters.
 - Keyboard and pointer input: `on` at the top of a page, `held`, `event.x`, `event.y` and `event.dt`.

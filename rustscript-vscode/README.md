@@ -6,7 +6,7 @@ RustScript is a small language for writing web pages with Rust behind them. You 
 
 ## Features
 
-- **Syntax highlighting** for `.rsx` files, including the words added in RustScript 0.2.1: `component`, `draw`, `held`, `play`, the shape functions and `as` on an import
+- **Syntax highlighting** for `.rsx` files, including the words added in RustScript 0.2.2: `component`, `draw`, `held`, `play`, the shape functions and `as` on an import
 - **Its own colours** for `.rsx` files only: rust-orange keywords, white elements, amber numbers. Other languages keep your theme.
 - **File icon** in the explorer and tabs
 - **Bracket matching** and auto-closing
@@ -70,7 +70,7 @@ page {
 }
 ```
 
-## What RustScript 0.2.1 does
+## What RustScript 0.2.2 does
 
 - Runs in the browser as WebAssembly
 - Opens the same app in a native window, with no browser

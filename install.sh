@@ -122,7 +122,7 @@ resolve_version() {
         echo "failed."
         echo ""
         echo "  Couldn't reach GitHub. You can install a specific version:"
-        echo "    RUSTSCRIPT_VERSION=v0.2.1 sh install.sh"
+        echo "    RUSTSCRIPT_VERSION=v0.2.2 sh install.sh"
         exit 1
     fi
     echo "$VERSION"

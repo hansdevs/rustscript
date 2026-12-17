@@ -538,7 +538,7 @@ These are under consideration.
 
 
 ## Version history
-### v0.2.1 | December 17, 2026
+### v0.2.2 | December 17, 2026
 - Components with parameters.
 - Keyboard and pointer input: `on` at the top of a page, `held`, `event.x`, `event.y` and `event.dt`.
 - Canvas drawing with `draw`: rectangles, circles, lines, text and images.

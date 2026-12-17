@@ -2372,7 +2372,7 @@ dependencies = [
 
 [[package]]
 name = "rustscript"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "axum",
  "rustscript-core",
@@ -2383,7 +2383,7 @@ dependencies = [
 
 [[package]]
 name = "rustscript-cli"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "rustscript-core",
  "rustscript-native",
@@ -2391,11 +2391,11 @@ dependencies = [
 
 [[package]]
 name = "rustscript-core"
-version = "0.2.1"
+version = "0.2.2"
 
 [[package]]
 name = "rustscript-macros"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2405,7 +2405,7 @@ dependencies = [
 
 [[package]]
 name = "rustscript-native"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyrender",
  "anyrender_vello_cpu",
@@ -2419,7 +2419,7 @@ dependencies = [
 
 [[package]]
 name = "rustscript-runtime"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "rustscript",
 ]
@@ -3698,7 +3698,7 @@ dependencies = [
 
 [[package]]
 name = "website"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "rustscript",
  "rustscript-core",
