@@ -2159,6 +2159,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pong"
+version = "0.1.0"
+dependencies = [
+ "rustscript",
+ "rustscript-core",
+]
+
+[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2364,7 +2372,7 @@ dependencies = [
 
 [[package]]
 name = "rustscript"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "rustscript-core",
@@ -2375,7 +2383,7 @@ dependencies = [
 
 [[package]]
 name = "rustscript-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rustscript-core",
  "rustscript-native",
@@ -2383,11 +2391,11 @@ dependencies = [
 
 [[package]]
 name = "rustscript-core"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "rustscript-macros"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2397,7 +2405,7 @@ dependencies = [
 
 [[package]]
 name = "rustscript-native"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyrender",
  "anyrender_vello_cpu",
@@ -2411,7 +2419,7 @@ dependencies = [
 
 [[package]]
 name = "rustscript-runtime"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rustscript",
 ]
@@ -3690,7 +3698,7 @@ dependencies = [
 
 [[package]]
 name = "website"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rustscript",
  "rustscript-core",

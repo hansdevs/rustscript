@@ -4,11 +4,15 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
+use std::time::Duration;
 
 use crate::sources::MAP_NAME;
 
 const PORTS_TO_TRY: u16 = 20;
 const REQUEST_LIMIT: usize = 8192;
+const PATIENCE: Duration = Duration::from_secs(5);
+const LOCAL_NAMES: &[&str] = &["localhost", "127.0.0.1", "[::1]"];
+const PRIVATE_FOLDERS: &[&str] = &["target", "node_modules"];
 
 const TYPES: &[(&str, &str)] = &[
     ("html", "text/html; charset=utf-8"),
@@ -24,6 +28,9 @@ const TYPES: &[(&str, &str)] = &[
     ("webp", "image/webp"),
     ("ico", "image/x-icon"),
     ("woff2", "font/woff2"),
+    ("wav", "audio/wav"),
+    ("mp3", "audio/mpeg"),
+    ("ogg", "audio/ogg"),
 ];
 
 #[derive(Default)]
@@ -112,6 +119,7 @@ fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8]) {
         "HTTP/1.1 {status}\r\n\
          Content-Type: {kind}\r\n\
          Content-Length: {}\r\n\
+         X-Content-Type-Options: nosniff\r\n\
          Cache-Control: no-store\r\n\
          Connection: close\r\n\r\n",
         body.len()
@@ -122,9 +130,20 @@ fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8]) {
         .and_then(|_| stream.write_all(body));
 }
 
+fn is_local(host: &str) -> bool {
+    let name = match host.rsplit_once(':') {
+        Some((name, port)) if port.parse::<u16>().is_ok() => name,
+        _ => host,
+    };
+
+    LOCAL_NAMES.iter().any(|local| name.eq_ignore_ascii_case(local))
+}
+
 fn requested_path(stream: &mut TcpStream) -> Option<String> {
     let mut buffer = vec![0; REQUEST_LIMIT];
     let mut filled = 0;
+
+    stream.set_read_timeout(Some(PATIENCE)).ok()?;
 
     while filled < buffer.len() && !buffer[..filled].windows(4).any(|window| window == b"\r\n\r\n") {
         match stream.read(&mut buffer[filled..]) {
@@ -134,6 +153,18 @@ fn requested_path(stream: &mut TcpStream) -> Option<String> {
     }
 
     let request = String::from_utf8_lossy(&buffer[..filled]);
+
+    let host = request
+        .lines()
+        .skip(1)
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("host"))
+        .map(|(_, value)| value.trim())?;
+
+    if !is_local(host) {
+        return None;
+    }
+
     let mut words = request.lines().next()?.split_whitespace();
 
     match (words.next()?, words.next()?) {
@@ -157,15 +188,27 @@ fn content_type(path: &Path) -> &'static str {
 
 fn static_file(root: &Path, target: &str) -> Option<(PathBuf, Vec<u8>)> {
     let relative = Path::new(target.trim_start_matches('/'));
-    let stays_inside = relative
-        .components()
-        .all(|component| matches!(component, Component::Normal(_)));
 
-    if !stays_inside {
+    let is_public = relative.components().all(|component| match component {
+        Component::Normal(name) => {
+            let name = name.to_string_lossy();
+
+            !name.starts_with('.') && !PRIVATE_FOLDERS.contains(&name.as_ref())
+        }
+        _ => false,
+    });
+
+    if !is_public {
         return None;
     }
 
-    let path = root.join(relative);
+    let home = root.canonicalize().ok()?;
+    let path = root.join(relative).canonicalize().ok()?;
+
+    if !path.starts_with(&home) {
+        return None;
+    }
+
     let content = fs::read(&path).ok()?;
 
     Some((path, content))

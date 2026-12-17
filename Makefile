@@ -7,7 +7,7 @@ install:
 	cargo install --path crates/cli
 
 test:
-	cargo test --package rustscript-core --package rustscript
+	cargo test --package rustscript-core --package rustscript --package pong
 	cargo test --release --package rustscript-native
 	cargo test --release --package search --features native
 

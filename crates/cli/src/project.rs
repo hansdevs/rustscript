@@ -17,6 +17,13 @@ pub enum Kind {
     Rust,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Limits {
+    pub memory: Option<u64>,
+    pub cores: Option<usize>,
+    pub visitors: Option<usize>,
+}
+
 pub struct Project {
     pub root: PathBuf,
     pub entry: String,
@@ -244,7 +251,7 @@ impl Project {
         }
     }
 
-    pub fn serve(&self, port: u16, memory: Option<u64>, cores: Option<usize>) -> Result<(), String> {
+    pub fn serve(&self, port: u16, limits: Limits) -> Result<(), String> {
         if matches!(self.kind, Kind::Page) {
             return Err(
                 "run server needs Rust behind the page; start one with: rustscript new <name>".to_string(),
@@ -258,12 +265,16 @@ impl Project {
             .env("RUSTSCRIPT_SERVER", "1")
             .env("RUSTSCRIPT_PORT", port.to_string());
 
-        if let Some(memory) = memory {
+        if let Some(memory) = limits.memory {
             cargo.env("RUSTSCRIPT_MEMORY", memory.to_string());
         }
 
-        if let Some(cores) = cores {
+        if let Some(cores) = limits.cores {
             cargo.env("RUSTSCRIPT_CORES", cores.to_string());
+        }
+
+        if let Some(visitors) = limits.visitors {
+            cargo.env("RUSTSCRIPT_VISITORS", visitors.to_string());
         }
 
         finish(&mut cargo, "cargo run")

@@ -4,6 +4,7 @@ const BODY: NodeId = NodeId(0);
 
 pub enum Part<'a> {
     Node(NodeId),
+    Number(usize),
     Text(&'a str),
 }
 
@@ -47,6 +48,7 @@ impl RemoteDom {
 
             match part {
                 Part::Node(node) => operation.push_str(&node.0.to_string()),
+                Part::Number(number) => operation.push_str(&number.to_string()),
                 Part::Text(text) => operation.push_str(&quoted(text)),
             }
         }
@@ -121,6 +123,18 @@ impl Dom for RemoteDom {
 
     fn listen(&mut self, node: NodeId, event: &str) {
         self.send("listen", &[Part::Node(node), Part::Text(event)]);
+    }
+
+    fn unlisten(&mut self, node: NodeId, event: &str) {
+        self.send("unlisten", &[Part::Node(node), Part::Text(event)]);
+    }
+
+    fn load_image(&mut self, number: usize, source: &str) {
+        self.send("picture", &[Part::Number(number), Part::Text(source)]);
+    }
+
+    fn draw(&mut self, node: NodeId, shapes: &str) {
+        self.send("draw", &[Part::Node(node), Part::Text(shapes)]);
     }
 
     fn set_stylesheet(&mut self, css: &str) {

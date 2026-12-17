@@ -53,7 +53,7 @@ fn a_page_can_show_why_rust_refused() {
 fn cookies_are_kept_for_the_visitor_being_served() {
     use rustscript::visitor;
 
-    visitor::enter("theme=dark; name=Ada%20L");
+    visitor::enter("theme=dark; name=Ada%20L", false);
 
     assert_eq!(visitor::cookie("name").as_deref(), Some("Ada L"));
     assert_eq!(visitor::cookie("missing"), None);
@@ -74,4 +74,16 @@ fn cookies_are_kept_for_the_visitor_being_served() {
         changes[1].starts_with("theme=; ") && changes[1].ends_with("Max-Age=0"),
         "{changes:?}"
     );
+}
+
+#[test]
+fn cookies_set_over_https_never_travel_over_http() {
+    use rustscript::visitor;
+
+    visitor::enter("", true);
+    visitor::set_cookie("login", "ada");
+
+    let changes = visitor::leave();
+
+    assert!(changes[0].ends_with("; Secure"), "{changes:?}");
 }

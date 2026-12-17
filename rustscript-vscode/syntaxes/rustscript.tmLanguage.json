@@ -129,7 +129,7 @@
       "patterns": [
         {
           "name": "keyword.declaration.rustscript",
-          "match": "\\b(let|fn|import|use|rust)\\b"
+          "match": "\\b(let|fn|import|use|rust)\\b|\\bcomponent\\b(?=\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s*\\()|(?<=\")\\s+\\bas\\b(?=\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s*$)"
         },
         {
           "name": "keyword.control.rustscript",
@@ -153,7 +153,7 @@
       "patterns": [
         {
           "name": "keyword.other.page.rustscript",
-          "match": "\\b(page|style|on)\\b(?!\\s*:)"
+          "match": "\\b(page|style|on)\\b(?!\\s*:)|\\bdraw\\b(?=\\s*\\{)"
         }
       ]
     },
@@ -183,7 +183,7 @@
       "patterns": [
         {
           "name": "support.function.builtin.rustscript",
-          "match": "\\b(print|len|str|int|float|type|range|push|pop|slice|keys|abs|min|max|round|floor|now|copy|query|problem)\\b(?=\\s*\\()"
+          "match": "\\b(print|len|str|int|float|type|range|push|pop|slice|keys|abs|min|max|round|floor|now|copy|query|problem|held|random|sin|cos|sqrt|pi|play|rect|circle|line|text|image)\\b(?=\\s*\\()"
         }
       ]
     },

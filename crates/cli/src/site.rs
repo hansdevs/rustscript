@@ -93,13 +93,12 @@ pub fn wasm(project: &Project, mode: Mode) -> Result<Vec<u8>, String> {
     Ok(sources::attach(wasm))
 }
 
-fn write(folder: &Path, name: &str, content: &[u8]) -> Result<(), String> {
+fn write(folder: &Path, name: &str, content: &[u8]) -> Result<String, String> {
     let path = folder.join(name);
 
     fs::write(&path, content).map_err(|error| format!("cannot write '{}': {error}", path.display()))?;
-    println!("  {:<14} {:>9} bytes", name, content.len());
 
-    Ok(())
+    Ok(format!("  {:<14} {:>9} bytes", name, content.len()))
 }
 
 pub fn build(path: &str, output: Option<&str>) -> Result<(), String> {
@@ -114,19 +113,22 @@ pub fn build(path: &str, output: Option<&str>) -> Result<(), String> {
 
     fs::create_dir_all(&folder).map_err(|error| format!("cannot create '{}': {error}", folder.display()))?;
 
-    println!("Built {} into {}", project.name, folder.display());
-
-    write(
-        &folder,
-        "index.html",
-        index(&project, ships_bundle, false).as_bytes(),
-    )?;
-    write(&folder, "app.wasm", &wasm)?;
-    write(&folder, sources::MAP_NAME, sources::map(&bundle).as_bytes())?;
+    let mut written = vec![
+        write(
+            &folder,
+            "index.html",
+            index(&project, ships_bundle, false).as_bytes(),
+        )?,
+        write(&folder, "app.wasm", &wasm)?,
+        write(&folder, sources::MAP_NAME, sources::map(&bundle).as_bytes())?,
+    ];
 
     if ships_bundle {
-        write(&folder, "app.bundle", bundle.encode().as_bytes())?;
+        written.push(write(&folder, "app.bundle", bundle.encode().as_bytes())?);
     }
+
+    println!("Built {} into {}", project.name, folder.display());
+    println!("{}", written.join("\n"));
 
     Ok(())
 }

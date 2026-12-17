@@ -250,3 +250,95 @@ fn tag_table_is_sorted_for_lookup() {
 
     assert_eq!(tags, sorted.as_slice());
 }
+
+#[test]
+fn values_inside_values_can_be_changed() {
+    let output = printed(
+        r#"
+        let dots = [{ x: 1, tail: [0, 0] }, { x: 5, tail: [0, 0] }]
+
+        dots[1].x += 2
+        dots[0].tail[1] = 9
+        dots[-1].colour = "red"
+        print(dots)
+
+        let grid = [[0, 0], [0, 0]]
+
+        grid[1][0] = 7
+        print(grid)
+
+        let copy = dots
+
+        copy[0].x = 100
+        print(dots[0].x)
+        "#,
+    );
+
+    assert_eq!(
+        output,
+        [
+            "[{x: 1, tail: [0, 9]}, {x: 7, tail: [0, 0], colour: red}]",
+            "[[0, 0], [7, 0]]",
+            "1",
+        ]
+    );
+}
+
+#[test]
+fn a_change_cannot_pass_through_something_missing() {
+    assert_eq!(
+        runtime_error("let ball = { x: 1 }\nball.speed.x = 2\n"),
+        "app.rsx:2:1: there is no field 'speed' here; the fields are: x"
+    );
+
+    assert_eq!(
+        runtime_error("let dots = [1]\ndots[3].x = 2\n"),
+        "app.rsx:2:1: index 3 is out of range for length 1"
+    );
+
+    assert_eq!(
+        runtime_error("let count = 1\ncount.total = 2\n"),
+        "app.rsx:2:1: int has no fields to set"
+    );
+}
+
+#[test]
+fn maths_covers_circles_and_chance() {
+    let output = printed(
+        r#"
+        print(sqrt(81))
+        print(round(sin(pi() / 2) * 100))
+        print(round(cos(0) * 100))
+
+        let rolls = [random(), random(), random()]
+        let inside = true
+
+        for roll in rolls {
+            if roll < 0 or roll >= 1 { inside = false }
+        }
+
+        print(inside)
+        print(rolls[0] != rolls[1])
+        "#,
+    );
+
+    assert_eq!(output, ["9", "100", "100", "true", "true"]);
+
+    assert_eq!(
+        runtime_error("print(sqrt(-4))\n"),
+        "app.rsx:1:7: sqrt() cannot take the negative number -4"
+    );
+}
+
+#[test]
+fn shapes_only_work_while_a_canvas_is_being_drawn() {
+    assert_eq!(
+        problems("rect(0, 0, 1, 1, \"red\")\n"),
+        ["app.rsx:1:1: rect() draws on a canvas; put it inside draw { } on a canvas"]
+    );
+
+    assert_eq!(
+        runtime_error("fn mark() { rect(0, 0, 1, 1, \"red\") }\nmark()\n"),
+        "app.rsx:1:13: rect() draws on a canvas, so it only works while a draw block is running"
+    );
+}

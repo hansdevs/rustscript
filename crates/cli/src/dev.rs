@@ -13,7 +13,7 @@ use crate::sources;
 
 const POLL: Duration = Duration::from_millis(250);
 const PAGE_FILES: &[&str] = &[
-    "rsx", "css", "png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "bmp",
+    "rsx", "css", "png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "bmp", "wav", "mp3", "ogg",
 ];
 const RUST_FILES: &[&str] = &["rs", "toml", "md", "txt"];
 const SKIPPED_FOLDERS: &[&str] = &["target", "dist", "node_modules"];

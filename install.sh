@@ -1,21 +1,8 @@
 #!/bin/sh
-# ┌─────────────────────────────────────────┐
-# │  RustScript Installer                   │
-# │  https://github.com/hansdevs/rustscript │
-# └─────────────────────────────────────────┘
-#
-# Just run:
-#   curl -fsSL https://raw.githubusercontent.com/hansdevs/rustscript/main/install.sh | sh
-#
-# Environment overrides (optional):
-#   RUSTSCRIPT_VERSION=v0.1.1  — pin a specific release
-#   INSTALL_DIR=~/my/bin       — force a custom install path
 
 set -e
 
 REPO="hansdevs/rustscript"
-
-# ── Friendly names ────────────────────────────────────────────────────────────
 
 friendly_platform() {
     OS_RAW="$(uname -s)"
@@ -41,42 +28,34 @@ friendly_platform() {
     fi
 }
 
-# ── Pick the best install directory automatically ─────────────────────────────
-
 pick_install_dir() {
-    # Honour an explicit override first
     if [ -n "$INSTALL_DIR" ]; then return; fi
 
-    # Walk the user's PATH and grab the first *user-writable* directory that
-    # already exists — this is where the system already expects binaries to live.
+    OLD_IFS="$IFS"
     IFS=':'
     for dir in $PATH; do
         case "$dir" in
             "$HOME"/.local/bin|"$HOME"/.cargo/bin|"$HOME"/bin|"$HOME"/.bin)
                 if [ -d "$dir" ] && [ -w "$dir" ]; then
                     INSTALL_DIR="$dir"
+                    IFS="$OLD_IFS"
                     return
                 fi
                 ;;
         esac
     done
-    unset IFS
+    IFS="$OLD_IFS"
 
-    # Nothing matched — default to ~/.local/bin (the XDG standard user bin).
     INSTALL_DIR="$HOME/.local/bin"
 }
 
-# ── Check PATH and ask before downloading ─────────────────────────────────────
-
 check_path() {
-    # Already reachable? Nothing to do.
     case ":$PATH:" in
         *":$INSTALL_DIR:"*) NEEDS_PATH=0; return ;;
     esac
 
     NEEDS_PATH=1
 
-    # Figure out which shell config to edit
     SHELL_NAME="$(basename "${SHELL:-/bin/sh}")"
     case "$SHELL_NAME" in
         zsh)  RC_FILE="$HOME/.zshrc" ;;
@@ -108,8 +87,6 @@ check_path() {
     fi
 }
 
-# ── Apply the PATH fix (called after install succeeds) ────────────────────────
-
 apply_path_fix() {
     if [ "$NEEDS_PATH" = "0" ]; then return; fi
 
@@ -122,7 +99,7 @@ apply_path_fix() {
         echo "" >> "$RC_FILE"
         echo "# Added by RustScript installer" >> "$RC_FILE"
         echo "$LINE" >> "$RC_FILE"
-        echo "  ✓ PATH updated in $RC_FILE — restart your terminal or run:"
+        echo "  ✓ PATH updated in $RC_FILE. Restart your terminal or run:"
         echo "    source $RC_FILE"
     else
         echo ""
@@ -130,8 +107,6 @@ apply_path_fix() {
         echo "    export PATH=\"$INSTALL_DIR:\$PATH\""
     fi
 }
-
-# ── Resolve which version to install ──────────────────────────────────────────
 
 resolve_version() {
     if [ -n "$RUSTSCRIPT_VERSION" ]; then
@@ -147,13 +122,39 @@ resolve_version() {
         echo "failed."
         echo ""
         echo "  Couldn't reach GitHub. You can install a specific version:"
-        echo "    RUSTSCRIPT_VERSION=v0.1.1 sh install.sh"
+        echo "    RUSTSCRIPT_VERSION=v0.2.1 sh install.sh"
         exit 1
     fi
     echo "$VERSION"
 }
 
-# ── Download & install ────────────────────────────────────────────────────────
+verify_checksum() {
+    SUMS_URL="https://github.com/${REPO}/releases/download/${VERSION}/SHA256SUMS"
+
+    if ! curl -fsSL -o "${TMP}/SHA256SUMS" "$SUMS_URL" 2>/dev/null; then
+        echo "  ⚠  Release $VERSION publishes no checksums, so the download was not checked."
+        return
+    fi
+
+    EXPECTED="$(awk -v name="$BINARY_NAME" '$2 == name || $2 == "*" name { print $1 }' "${TMP}/SHA256SUMS")"
+
+    if command -v sha256sum >/dev/null 2>&1; then
+        ACTUAL="$(sha256sum "${TMP}/rustscript" | awk '{ print $1 }')"
+    elif command -v shasum >/dev/null 2>&1; then
+        ACTUAL="$(shasum -a 256 "${TMP}/rustscript" | awk '{ print $1 }')"
+    else
+        echo "  ⚠  No sha256sum or shasum here, so the download was not checked."
+        return
+    fi
+
+    if [ -z "$EXPECTED" ] || [ "$EXPECTED" != "$ACTUAL" ]; then
+        echo "  ✗ The download does not match the checksum published with $VERSION."
+        echo "    Nothing was installed."
+        exit 1
+    fi
+
+    echo "  ✓ Checksum matches"
+}
 
 install() {
     URL="https://github.com/${REPO}/releases/download/${VERSION}/${BINARY_NAME}"
@@ -168,10 +169,8 @@ install() {
     echo "    Destination  $INSTALL_DIR/rustscript"
     echo ""
 
-    # ── Ask about PATH before touching anything ──
     check_path
 
-    # ── Now download ──
     echo ""
     TMP="$(mktemp -d)"
     trap 'rm -rf "$TMP"' EXIT
@@ -187,9 +186,10 @@ install() {
     fi
     echo "done."
 
+    verify_checksum
+
     chmod +x "${TMP}/rustscript"
 
-    # ── Verify the download is a real binary, not an error page ──
     FILE_SIZE=$(wc -c < "${TMP}/rustscript" | tr -d ' ')
     if [ "$FILE_SIZE" -lt 50000 ]; then
         echo "  ✗ Download looks wrong (only ${FILE_SIZE} bytes)."
@@ -199,7 +199,6 @@ install() {
         exit 1
     fi
 
-    # Smoke-test: make sure it actually runs
     if ! "${TMP}/rustscript" --version >/dev/null 2>&1; then
         echo "  ✗ Binary downloaded but won't run on this system."
         echo "    This can happen if you're on an unsupported platform."
@@ -211,7 +210,6 @@ install() {
     INSTALLED_VERSION="$("${TMP}/rustscript" --version 2>&1)"
     printf "  ✓ Verified: %s\n" "$INSTALLED_VERSION"
 
-    # Create the directory if needed, with sudo only when necessary
     mkdir -p "$INSTALL_DIR" 2>/dev/null || {
         echo "  Need sudo to create $INSTALL_DIR"
         sudo mkdir -p "$INSTALL_DIR"
@@ -226,69 +224,9 @@ install() {
 
     echo "  ✓ Installed to $INSTALL_DIR/rustscript"
 
-    # Apply the PATH fix we already got confirmation for
     apply_path_fix
 
-    # Final check: can we actually find it on PATH now?
     echo ""
-
-    # Create a starter project so "try it out" actually works
-    STARTER_DIR="$HOME/rustscript-hello"
-    STARTER_FILE="$STARTER_DIR/hello.rsx"
-    if [ ! -f "$STARTER_FILE" ]; then
-        mkdir -p "$STARTER_DIR"
-        cat > "$STARTER_FILE" << 'RSX'
-page {
-    style {
-        bg: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)"
-        fg: "#ffffff"
-        font: "system-ui, sans-serif"
-        pad: "0"
-    }
-
-    div {
-        style {
-            display: "flex"
-            justify-content: "center"
-            align-items: "center"
-            min-height: "100vh"
-        }
-
-        div {
-            style {
-                bg: "rgba(255,255,255,0.15)"
-                backdrop-filter: "blur(10px)"
-                border-radius: "16px"
-                pad: "3rem"
-                text-align: "center"
-                max-width: "500px"
-            }
-
-            h1 "Hello, RustScript!" {
-                style { size: "2.5rem" margin-bottom: "0.5rem" }
-            }
-            p "You're up and running. Edit this file and try:" {
-                style { size: "1.2rem" opacity: "0.9" }
-            }
-            p "rustscript serve hello.rsx" {
-                style {
-                    size: "1rem"
-                    font: "'Menlo', monospace"
-                    bg: "rgba(0,0,0,0.3)"
-                    pad: "8px 16px"
-                    border-radius: "8px"
-                    margin-top: "1rem"
-                    display: "inline-block"
-                }
-            }
-        }
-    }
-}
-RSX
-        CREATED_STARTER=1
-    else
-        CREATED_STARTER=0
-    fi
 
     if command -v rustscript >/dev/null 2>&1; then
         LIVE_VERSION="$(rustscript --version 2>&1)"
@@ -297,51 +235,37 @@ RSX
         echo "  └──────────────────────────────────────┘"
         echo ""
         echo "  $LIVE_VERSION is ready to use."
-        if [ "$CREATED_STARTER" = "1" ]; then
-            echo ""
-            echo "  A starter project was created at:"
-            echo "    ~/rustscript-hello/hello.rsx"
-            echo ""
-            echo "  Try it right now:"
-            echo "    cd ~/rustscript-hello"
-            echo "    rustscript preview hello.rsx"
-        fi
-        echo ""
-        echo "  Commands:"
-        echo "    rustscript preview <file>     Open in browser"
-        echo "    rustscript serve <file>       Dev server + live reload"
-        echo "    rustscript build <file>       Compile to HTML"
-        echo "    rustscript help               Full usage"
-        echo ""
-        echo "  Docs → https://github.com/${REPO}#readme"
     elif [ "$NEEDS_PATH" = "1" ] && [ "$ADD_TO_PATH" = "1" ]; then
         echo "  ┌──────────────────────────────────────┐"
         echo "  │  Almost there!                       │"
         echo "  └──────────────────────────────────────┘"
         echo ""
-        echo "  Binary is installed and verified, but your terminal needs"
+        echo "  The binary is installed and verified, but your terminal needs"
         echo "  to reload the PATH change. Run:"
         echo ""
         echo "    source $RC_FILE"
-        if [ "$CREATED_STARTER" = "1" ]; then
-            echo ""
-            echo "  Then try:"
-            echo "    cd ~/rustscript-hello"
-            echo "    rustscript preview hello.rsx"
-        else
-            echo ""
-            echo "  Then try:  rustscript help"
-        fi
     else
         echo "  Done! Once your PATH includes $INSTALL_DIR, you're good to go."
-        if [ "$CREATED_STARTER" = "1" ]; then
-            echo "  A starter project is waiting at ~/rustscript-hello/hello.rsx"
-        fi
     fi
+
+    echo ""
+    echo "  Start a project:"
+    echo "    rustscript new counter        A page with Rust behind it"
+    echo "    rustscript new hello --page   A page on its own, no Rust needed"
+    echo "    rustscript new pong --pong    A small game"
+    echo ""
+    echo "  Then, inside the project folder:"
+    echo "    rustscript dev                Serve it and reload as you save"
+    echo "    rustscript build              Write the web version into dist/"
+    echo "    rustscript run                Open it in a native window"
+    echo "    rustscript help               Every command"
+    echo ""
+    echo "  A project with Rust behind it also needs Rust 1.88 or newer and:"
+    echo "    rustup target add wasm32-unknown-unknown"
+    echo ""
+    echo "  Docs → https://hansdevs.github.io/rustscript/"
     echo ""
 }
-
-# ── Go ────────────────────────────────────────────────────────────────────────
 
 echo ""
 echo "RustScript Installer :3"

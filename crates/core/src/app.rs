@@ -188,9 +188,11 @@ impl App {
         let rendered = render(page, scope, &mut self.interpreter)
             .map_err(|fault| self.program.sources.diagnostic(&fault))?;
 
-        self.tree
-            .get_or_insert_with(|| Tree::new(dom))
-            .patch(&rendered.root, dom);
+        self.tree.get_or_insert_with(|| Tree::new(dom)).patch(
+            &rendered.root,
+            self.interpreter.pictures(),
+            dom,
+        );
 
         self.handlers = rendered.handlers;
 
@@ -229,5 +231,8 @@ fn event_value(data: &EventData) -> Value {
         ("value", Value::text(&data.value)),
         ("key", Value::text(&data.key)),
         ("checked", Value::Bool(data.checked)),
+        ("x", Value::Float(data.x)),
+        ("y", Value::Float(data.y)),
+        ("dt", Value::Float(data.dt)),
     ])
 }

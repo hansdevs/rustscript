@@ -9,8 +9,14 @@ pub struct Hooks {
     pub print: Box<dyn FnMut(&str)>,
     pub now: Box<dyn Fn() -> f64>,
     pub copy: Box<dyn FnMut(&str)>,
+    pub held: Box<dyn Fn(&str) -> bool>,
+    pub random: Box<dyn FnMut() -> f64>,
+    pub play: Box<dyn FnMut(&str)>,
     pub called: Option<Called>,
 }
+
+const FIXED_SEED: u64 = 0x9E37_79B9_7F4A_7C15;
+const FRACTION_BITS: u32 = 53;
 
 impl Default for Hooks {
     fn default() -> Self {
@@ -18,8 +24,33 @@ impl Default for Hooks {
             print: Box::new(|line| println!("{line}")),
             now: Box::new(|| 0.0),
             copy: Box::new(|_| {}),
+            held: Box::new(|_| false),
+            random: dice(FIXED_SEED),
+            play: Box::new(|_| {}),
             called: None,
         }
+    }
+}
+
+pub fn dice(seed: u64) -> Box<dyn FnMut() -> f64> {
+    let mut state = seed | 1;
+
+    Box::new(move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+
+        (state >> (u64::BITS - FRACTION_BITS)) as f64 / (1u64 << FRACTION_BITS) as f64
+    })
+}
+
+pub fn key_name(key: &str) -> String {
+    let mut letters = key.chars();
+
+    match (letters.next(), letters.next()) {
+        _ if key == "Space" => " ".to_string(),
+        (Some(letter), None) => letter.to_lowercase().collect(),
+        _ => key.to_string(),
     }
 }
 
@@ -61,6 +92,18 @@ pub const BUILTINS: &[Builtin] = &[
     Builtin { name: "copy", minimum: 1, maximum: 1, returns: |_| Type::None },
     Builtin { name: "query", minimum: 1, maximum: 1, returns: |_| Type::Str },
     Builtin { name: "problem", minimum: 0, maximum: 0, returns: |_| Type::Str },
+    Builtin { name: "held", minimum: 1, maximum: 1, returns: |_| Type::Bool },
+    Builtin { name: "random", minimum: 0, maximum: 0, returns: |_| Type::Float },
+    Builtin { name: "sin", minimum: 1, maximum: 1, returns: |_| Type::Float },
+    Builtin { name: "cos", minimum: 1, maximum: 1, returns: |_| Type::Float },
+    Builtin { name: "sqrt", minimum: 1, maximum: 1, returns: |_| Type::Float },
+    Builtin { name: "pi", minimum: 0, maximum: 0, returns: |_| Type::Float },
+    Builtin { name: "play", minimum: 1, maximum: 1, returns: |_| Type::None },
+    Builtin { name: "rect", minimum: 5, maximum: 5, returns: |_| Type::None },
+    Builtin { name: "circle", minimum: 4, maximum: 4, returns: |_| Type::None },
+    Builtin { name: "line", minimum: 5, maximum: 6, returns: |_| Type::None },
+    Builtin { name: "text", minimum: 4, maximum: 5, returns: |_| Type::None },
+    Builtin { name: "image", minimum: 3, maximum: 5, returns: |_| Type::None },
 ];
 
 #[rustfmt::skip]
@@ -128,6 +171,16 @@ pub fn call(name: &str, arguments: &[Value], hooks: &mut Hooks) -> Result<Value,
             (hooks.copy)(&value.to_string());
             Ok(Value::None)
         }
+        ("held", [key]) => Ok(Value::Bool((hooks.held)(&key_name(&key.to_string())))),
+        ("random", []) => Ok(Value::Float((hooks.random)())),
+        ("play", [sound]) => {
+            (hooks.play)(&sound.to_string());
+            Ok(Value::None)
+        }
+        ("pi", []) => Ok(Value::Float(std::f64::consts::PI)),
+        ("sin", [value]) => measured(name, value, f64::sin),
+        ("cos", [value]) => measured(name, value, f64::cos),
+        ("sqrt", [value]) => root(value),
         ("len", [value]) => length(value),
         ("str", [value]) => Ok(Value::text(value.to_string())),
         ("int", [value]) => to_int(value),
@@ -236,6 +289,21 @@ fn pick(left: &Value, right: &Value, keep_left: fn(f64, f64) -> bool) -> Result<
             left.type_name(),
             right.type_name()
         )),
+    }
+}
+
+fn measured(name: &str, value: &Value, measure: fn(f64) -> f64) -> Result<Value, String> {
+    match value.as_number() {
+        Some(number) => Ok(Value::Float(measure(number))),
+        None => Err(format!("{name}() needs a number, got {}", value.type_name())),
+    }
+}
+
+fn root(value: &Value) -> Result<Value, String> {
+    match value.as_number() {
+        Some(number) if number < 0.0 => Err(format!("sqrt() cannot take the negative number {number}")),
+        Some(number) => Ok(Value::Float(number.sqrt())),
+        None => Err(format!("sqrt() needs a number, got {}", value.type_name())),
     }
 }
 

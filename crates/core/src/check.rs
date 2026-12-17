@@ -1,14 +1,18 @@
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use crate::address::parameters;
 use crate::ast::{
-    BinaryOp, Element, Expr, ExprKind, Function, Handler, Page, Program, Stmt, StmtKind, StyleProp, Tag,
-    Target, TextPart, UnaryOp,
+    BinaryOp, Component, Drawing, Element, Expr, ExprKind, Function, Handler, Page, Program, Step, Stmt,
+    StmtKind, StyleProp, Tag, Target, TextPart, UnaryOp,
 };
 use crate::builtins;
-use crate::contract::{Contract, Field, RecordSchema, STATE, Signature, Type};
+use crate::contract::{Contract, Field, FunctionKind, RecordSchema, STATE, Signature, Type};
+use crate::draw;
+use crate::safe;
 use crate::source::{Diagnostic, Fault, Span};
 use crate::style;
+use crate::token::is_tag;
 
 const EVENT: &str = "event";
 
@@ -18,12 +22,17 @@ pub fn check(program: &Program, contract: Option<&Contract>) -> Vec<Diagnostic> 
     let mut checker = Checker {
         contract,
         functions: HashMap::new(),
+        components: HashMap::new(),
+        placing: Vec::new(),
+        placed: Vec::new(),
         imported: HashSet::new(),
         reassigned: HashSet::new(),
         globals: Types::new(),
         locals: Vec::new(),
         loops: 0,
         may_return: false,
+        place: Place::Page,
+        sketched: HashSet::new(),
         faults: Vec::new(),
     };
 
@@ -43,13 +52,25 @@ pub fn check(program: &Program, contract: Option<&Contract>) -> Vec<Diagnostic> 
 struct Checker<'a> {
     contract: Option<&'a Contract>,
     functions: HashMap<String, usize>,
+    components: HashMap<String, Rc<Component>>,
+    placing: Vec<String>,
+    placed: Vec<(String, Vec<Type>)>,
     imported: HashSet<String>,
     reassigned: HashSet<String>,
     globals: Types,
     locals: Vec<Types>,
     loops: usize,
     may_return: bool,
+    place: Place,
+    sketched: HashSet<String>,
     faults: Vec<Fault>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Page,
+    Function,
+    Canvas,
 }
 
 fn event_schema() -> RecordSchema {
@@ -59,6 +80,9 @@ fn event_schema() -> RecordSchema {
             Field::new("value", Type::Str),
             Field::new("key", Type::Str),
             Field::new("checked", Type::Bool),
+            Field::new("x", Type::Float),
+            Field::new("y", Type::Float),
+            Field::new("dt", Type::Float),
         ],
     }
 }
@@ -88,14 +112,20 @@ impl Checker<'_> {
 
         for statement in &program.statements {
             match &statement.kind {
-                StmtKind::Function(_) | StmtKind::Page(_) => {}
+                StmtKind::Function(_) | StmtKind::Component(_) | StmtKind::Page(_) => {}
                 _ => self.statement(statement),
             }
         }
 
         for statement in &program.statements {
-            if let StmtKind::Function(function) = &statement.kind {
-                self.function(function);
+            match &statement.kind {
+                StmtKind::Function(function) => self.function(function),
+                StmtKind::Component(component) => {
+                    let loose = vec![Type::Any; component.parameters.len()];
+
+                    self.component(component, loose);
+                }
+                _ => {}
             }
         }
 
@@ -137,6 +167,12 @@ impl Checker<'_> {
             }
         }
 
+        for statement in &program.statements {
+            if let StmtKind::Component(component) = &statement.kind {
+                self.declare_component(component.clone(), statement.span);
+            }
+        }
+
         for name in program.rust_names() {
             self.import(&name.text, name.span);
         }
@@ -149,6 +185,73 @@ impl Checker<'_> {
 
         if self.functions.insert(function.name.clone(), arity).is_some() {
             self.fault(span, format!("{}() is defined more than once", function.name));
+        }
+    }
+
+    fn declare_component(&mut self, component: Rc<Component>, span: Span) {
+        let name = &component.name;
+
+        if is_tag(name) {
+            self.fault(
+                span,
+                format!("'{name}' is already an element; give the component another name"),
+            );
+        }
+
+        if self.functions.contains_key(name) {
+            self.fault(
+                span,
+                format!("'{name}' is already a function; give the component another name"),
+            );
+        }
+
+        if self.components.insert(name.clone(), component.clone()).is_some() {
+            self.fault(span, format!("the component '{name}' is defined more than once"));
+        }
+    }
+
+    fn component(&mut self, component: &Component, kinds: Vec<Type>) {
+        let is_nested = self.placing.contains(&component.name);
+        let placement = (component.name.clone(), kinds);
+
+        if is_nested || self.placed.contains(&placement) {
+            return;
+        }
+
+        self.placing.push(component.name.clone());
+        self.locals.push(Types::new());
+
+        for (parameter, kind) in component.parameters.iter().zip(&placement.1) {
+            self.declare(parameter, kind.clone());
+        }
+
+        self.elements(&component.body);
+
+        self.locals.pop();
+        self.placing.pop();
+        self.placed.push(placement);
+    }
+
+    fn placement(&mut self, name: &str, arguments: &[Expr], span: Span) {
+        let kinds: Vec<Type> = arguments.iter().map(|argument| self.infer(argument)).collect();
+
+        let Some(component) = self.components.get(name).cloned() else {
+            let message = match is_tag(name) {
+                true => format!("'{name}' is an element; give it text or a block, not values in brackets"),
+                false => {
+                    format!("there is no component named '{name}'; define one with: component {name}() {{ }}")
+                }
+            };
+
+            return self.fault(span, message);
+        };
+
+        let arity = component.parameters.len();
+
+        self.arity(name, arity, arity, arguments.len(), span);
+
+        if kinds.len() == arity {
+            self.component(&component, kinds);
         }
     }
 
@@ -198,6 +301,10 @@ impl Checker<'_> {
             false => kind,
         };
 
+        if self.place == Place::Canvas {
+            self.sketched.insert(name.to_string());
+        }
+
         match self.locals.last_mut() {
             Some(locals) => locals.insert(name.to_string(), kind),
             None => self.globals.insert(name.to_string(), kind),
@@ -219,7 +326,19 @@ impl Checker<'_> {
             .map(|parameter| (parameter.clone(), Type::Any))
             .collect();
 
-        self.enter(parameters, |checker| checker.statements(&function.body));
+        self.within(Place::Function, |checker| {
+            checker.enter(parameters, |checker| checker.statements(&function.body));
+        });
+    }
+
+    fn within(&mut self, place: Place, body: impl FnOnce(&mut Self)) {
+        let outer = std::mem::replace(&mut self.place, place);
+        let sketched = std::mem::take(&mut self.sketched);
+
+        body(self);
+
+        self.place = outer;
+        self.sketched = sketched;
     }
 
     fn enter(&mut self, locals: Types, body: impl FnOnce(&mut Self)) {
@@ -244,7 +363,7 @@ impl Checker<'_> {
         let span = statement.span;
 
         match &statement.kind {
-            StmtKind::Import(_) => {}
+            StmtKind::Import { .. } => {}
 
             StmtKind::UseRust(_) => {
                 if !self.locals.is_empty() {
@@ -259,6 +378,14 @@ impl Checker<'_> {
                 format!(
                     "{}() must be declared at the top of the file, not inside a block",
                     function.name
+                ),
+            ),
+
+            StmtKind::Component(component) => self.fault(
+                span,
+                format!(
+                    "the component '{}' must be declared at the top of the file, not inside a block",
+                    component.name
                 ),
             ),
 
@@ -336,8 +463,18 @@ impl Checker<'_> {
     fn target(&mut self, target: &Target, span: Span) {
         let root = target.root();
 
-        if let Target::Index { index, .. } = target {
-            self.infer(index);
+        for step in &target.path {
+            if let Step::Index(index) = step {
+                self.infer(index);
+            }
+        }
+
+        if self.place == Place::Canvas && !self.sketched.contains(root) {
+            self.fault(
+                span,
+                format!("draw only draws; change '{root}' inside an event, not here"),
+            );
+            return;
         }
 
         if self.variable(root).is_some() {
@@ -383,6 +520,11 @@ impl Checker<'_> {
         }
 
         self.styles(&page.styles);
+
+        for handler in &page.handlers {
+            self.handler(handler);
+        }
+
         self.elements(&page.children);
 
         self.locals.pop();
@@ -430,6 +572,12 @@ impl Checker<'_> {
                     };
                 }
             }
+
+            Element::Use {
+                name,
+                arguments,
+                span,
+            } => self.placement(name, arguments, *span),
         }
     }
 
@@ -439,6 +587,18 @@ impl Checker<'_> {
         }
 
         for attribute in &tag.attributes {
+            if safe::is_inline_handler(&attribute.name) {
+                let event = attribute.name.get(2..).unwrap_or_default().to_lowercase();
+
+                self.fault(
+                    tag.span,
+                    format!(
+                        "'{}' would run JavaScript; handle it with: on {event} {{ }}",
+                        attribute.name
+                    ),
+                );
+            }
+
             self.infer(&attribute.value);
         }
 
@@ -448,7 +608,19 @@ impl Checker<'_> {
             self.handler(handler);
         }
 
+        if let Some(drawing) = &tag.drawing {
+            self.drawing(drawing);
+        }
+
         self.elements(&tag.children);
+    }
+
+    fn drawing(&mut self, drawing: &Drawing) {
+        let locals = self.locals.last().cloned().unwrap_or_default();
+
+        self.within(Place::Canvas, |checker| {
+            checker.enter(locals, |checker| checker.statements(&drawing.body));
+        });
     }
 
     fn styles(&mut self, styles: &[StyleProp]) {
@@ -641,6 +813,13 @@ impl Checker<'_> {
         }
 
         if let Some(builtin) = builtins::builtin(name) {
+            if draw::is_shape(name) && self.place == Place::Page {
+                self.fault(
+                    span,
+                    format!("{name}() draws on a canvas; put it inside draw {{ }} on a canvas"),
+                );
+            }
+
             self.arity(name, builtin.minimum, builtin.maximum, arguments.len(), span);
             return (builtin.returns)(arguments);
         }
@@ -672,6 +851,13 @@ impl Checker<'_> {
             self.fault(
                 span,
                 format!("{name}() comes from Rust; add it to 'use rust {{ ... }}' at the top"),
+            );
+        }
+
+        if self.place == Place::Canvas && signature.kind == FunctionKind::Action {
+            self.fault(
+                span,
+                format!("draw only draws, and {name}() changes the state; call it from an event"),
             );
         }
 
@@ -780,6 +966,7 @@ fn collect_assignments(statements: &[Stmt], names: &mut HashSet<String>) {
                 names.insert(target.root().to_string());
             }
             StmtKind::Function(function) => collect_assignments(&function.body, names),
+            StmtKind::Component(component) => collect_in_elements(&component.body, names),
             StmtKind::If {
                 then_body, else_body, ..
             } => {
@@ -787,7 +974,13 @@ fn collect_assignments(statements: &[Stmt], names: &mut HashSet<String>) {
                 collect_assignments(else_body, names);
             }
             StmtKind::While { body, .. } | StmtKind::For { body, .. } => collect_assignments(body, names),
-            StmtKind::Page(page) => collect_in_elements(&page.children, names),
+            StmtKind::Page(page) => {
+                for handler in &page.handlers {
+                    collect_assignments(&handler.body, names);
+                }
+
+                collect_in_elements(&page.children, names);
+            }
             _ => {}
         }
     }
@@ -800,6 +993,11 @@ fn collect_in_elements(elements: &[Element], names: &mut HashSet<String>) {
                 for handler in &tag.handlers {
                     collect_assignments(&handler.body, names);
                 }
+
+                if let Some(drawing) = &tag.drawing {
+                    collect_assignments(&drawing.body, names);
+                }
+
                 collect_in_elements(&tag.children, names);
             }
             Element::If {
@@ -809,6 +1007,7 @@ fn collect_in_elements(elements: &[Element], names: &mut HashSet<String>) {
                 collect_in_elements(else_body, names);
             }
             Element::For { body, .. } => collect_in_elements(body, names),
+            Element::Use { .. } => {}
         }
     }
 }

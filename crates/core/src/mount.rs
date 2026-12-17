@@ -1,7 +1,9 @@
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use crate::dom::{Dom, NodeId};
 use crate::render::{VElement, VNode};
+use crate::safe;
 
 struct Mounted {
     node: NodeId,
@@ -28,12 +30,14 @@ struct MountedElement {
     tag: String,
     attributes: Vec<(String, String)>,
     listening: Vec<String>,
+    drawing: Option<String>,
     children: Vec<Mounted>,
 }
 
 pub struct Tree {
     root: Mounted,
     listeners: HashMap<(NodeId, String), usize>,
+    pictures: usize,
 }
 
 impl Tree {
@@ -49,6 +53,7 @@ impl Tree {
                 kind: Kind::Element(body),
             },
             listeners: HashMap::new(),
+            pictures: 0,
         }
     }
 
@@ -56,7 +61,12 @@ impl Tree {
         self.listeners.get(&(node, event.to_string())).copied()
     }
 
-    pub fn patch(&mut self, root: &VElement, dom: &mut dyn Dom) {
+    pub fn patch(&mut self, root: &VElement, pictures: &[Rc<str>], dom: &mut dyn Dom) {
+        for (number, source) in pictures.iter().enumerate().skip(self.pictures) {
+            dom.load_image(number, source);
+        }
+
+        self.pictures = pictures.len();
         self.listeners.clear();
 
         let mut patcher = Patcher {
@@ -94,12 +104,16 @@ impl Patcher<'_> {
     }
 
     fn element(&mut self, node: NodeId, current: &mut MountedElement, wanted: &VElement) {
-        self.attributes(node, current, wanted);
+        let touched = self.attributes(node, current, wanted);
+
         self.listen(node, current, wanted);
         self.children(node, current, wanted);
+        self.draw(node, current, wanted, touched);
     }
 
-    fn attributes(&mut self, node: NodeId, current: &mut MountedElement, wanted: &VElement) {
+    fn attributes(&mut self, node: NodeId, current: &mut MountedElement, wanted: &VElement) -> bool {
+        let mut touched = false;
+
         for (name, value) in &wanted.attributes {
             let unchanged = current
                 .attributes
@@ -107,7 +121,8 @@ impl Patcher<'_> {
                 .any(|(known, held)| known == name && held == value);
 
             if !unchanged {
-                self.dom.set_attribute(node, name, value);
+                self.dom.set_attribute(node, name, safe::attribute(name, value));
+                touched = true;
             }
         }
 
@@ -116,10 +131,13 @@ impl Patcher<'_> {
 
             if !kept {
                 self.dom.remove_attribute(node, name);
+                touched = true;
             }
         }
 
         current.attributes = wanted.attributes.clone();
+
+        touched
     }
 
     fn listen(&mut self, node: NodeId, current: &mut MountedElement, wanted: &VElement) {
@@ -131,6 +149,29 @@ impl Patcher<'_> {
 
             self.listeners.insert((node, event.clone()), *handler);
         }
+
+        let dom = &mut *self.dom;
+
+        current.listening.retain(|event| {
+            let still_wanted = wanted.listeners.iter().any(|(name, _)| name == event);
+
+            if !still_wanted {
+                dom.unlisten(node, event);
+            }
+
+            still_wanted
+        });
+    }
+
+    fn draw(&mut self, node: NodeId, current: &mut MountedElement, wanted: &VElement, touched: bool) {
+        let wiped = touched && wanted.drawing.is_some();
+
+        if current.drawing == wanted.drawing && !wiped {
+            return;
+        }
+
+        self.dom.draw(node, wanted.drawing.as_deref().unwrap_or_default());
+        current.drawing = wanted.drawing.clone();
     }
 
     fn children(&mut self, node: NodeId, current: &mut MountedElement, wanted: &VElement) {

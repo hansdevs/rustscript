@@ -42,7 +42,8 @@ a:hover {
 }
 
 a:focus-visible,
-button:focus-visible {
+button:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--sign);
   outline-offset: 2px;
 }
@@ -293,15 +294,44 @@ button.done:hover {
 }
 
 .release {
+  margin-top: 10px;
+  background: var(--tar);
+  border: 1px solid var(--seam);
+  border-radius: 4px;
+}
+
+.release summary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  margin-top: 22px;
   padding: 8px 14px 8px 8px;
-  background: var(--tar);
-  border: 1px solid var(--seam);
-  border-radius: 4px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.release summary::-webkit-details-marker {
+  display: none;
+}
+
+.release summary::after {
+  content: "+";
+  width: 1ch;
+  font-family: var(--mono);
+  font-size: 18px;
+  color: var(--worn);
+}
+
+.release[open] summary::after {
+  content: "-";
+}
+
+.release[open] summary {
+  border-bottom: 1px solid var(--seam);
+}
+
+.release summary:hover::after {
+  color: var(--sign);
 }
 
 .release img {
@@ -312,6 +342,11 @@ button.done:hover {
 
 .release .worn {
   margin-left: auto;
+}
+
+.release ul {
+  margin: 0;
+  padding: 12px 16px 14px 34px;
 }
 
 .version {

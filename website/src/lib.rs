@@ -16,6 +16,8 @@ pub mod site {
     ];
 
     const PAGE_WORDS: &[&str] = &["page", "style", "on"];
+    const RENAME: &str = "as";
+    const COMPONENT: &str = "component";
     const BOOLEANS: &[&str] = &["true", "false", "none"];
     const RUST_KEYWORDS: &[&str] = &["pub", "mod", "struct", "fn", "let", "mut", "use"];
 
@@ -263,7 +265,9 @@ pub mod site {
     }
 
     fn list_item(blocks: &mut Vec<Block>, item: &str) {
-        let continues = blocks.last().is_some_and(|last| last.kind == "list");
+        let continues = blocks
+            .last()
+            .is_some_and(|last| last.kind == "list" || last.kind == "release");
 
         if !continues {
             blocks.push(block("list"));
@@ -516,8 +520,27 @@ pub mod site {
                 false => kind.to_string(),
             };
 
-            self.names_function = word == "fn";
+            self.names_function = word == "fn" || self.defines_component(word, &text[length..]);
             self.emit(text, length, &marked)
+        }
+
+        fn renames_import(&self, word: &str) -> bool {
+            let follows_text = self
+                .tokens
+                .iter()
+                .rev()
+                .find(|token| token.kind != "plain")
+                .is_some_and(|token| token.kind == "string");
+
+            self.dialect.is_page && word == RENAME && follows_text
+        }
+
+        fn defines_component(&self, word: &str, after: &str) -> bool {
+            let is_named = after
+                .trim_start()
+                .starts_with(|first: char| first.is_alphabetic() || first == '_');
+
+            self.dialect.is_page && word == COMPONENT && after.starts_with(' ') && is_named
         }
 
         fn classify(&self, word: &str, after: &str) -> &'static str {
@@ -527,7 +550,10 @@ pub mod site {
 
             if self.names_function {
                 "function"
-            } else if self.dialect.declarations.contains(&word) {
+            } else if self.dialect.declarations.contains(&word)
+                || self.renames_import(word)
+                || self.defines_component(word, after)
+            {
                 "declaration"
             } else if self.dialect.flow.contains(&word) {
                 "flow"

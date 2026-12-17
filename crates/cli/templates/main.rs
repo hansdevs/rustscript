@@ -1,5 +1,5 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    rustscript::run({crate}::counter::app, "{name}")
+    rustscript::run({crate}::{module}::app, "{name}")
 }

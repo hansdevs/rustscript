@@ -547,3 +547,171 @@ fn a_page_can_tick_without_anyone_clicking() {
 
     assert_eq!(session.html(), "<p>2</p>");
 }
+
+#[test]
+fn an_address_that_would_run_javascript_is_made_harmless() {
+    let session = Session::start(
+        r#"
+        let wicked = " JaVa
+script:alert(1)"
+        let fine = "/notes"
+
+        page {
+            a "bad" { href: wicked }
+            a "good" { href: fine }
+        }
+        "#,
+    );
+
+    let html = session.html();
+
+    assert!(html.contains("href=\"#\""), "{html}");
+    assert!(html.contains("href=\"/notes\""), "{html}");
+    assert!(!html.to_lowercase().contains("script:"), "{html}");
+}
+
+#[test]
+fn the_page_shell_only_allows_its_own_script() {
+    let shell = rustscript_core::bridge::page("A <b> & \"c\"", "data:,", "data-app=\"app.wasm\"");
+    let digest = rustscript_core::safe::sha256(b"abc");
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+
+    assert_eq!(
+        hex,
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert!(shell.contains("script-src 'sha256-"));
+    assert!(shell.contains("<title>A &lt;b&gt; &amp; &quot;c&quot;</title>"));
+}
+
+#[test]
+fn a_component_is_placed_with_its_own_values() {
+    let session = Session::start(
+        r#"
+        component card(title, note) {
+            div {
+                class: "card"
+                h3 "{title}"
+                p "{note}"
+            }
+        }
+
+        page {
+            card("Tea", "Green")
+            card("Ink", "Black")
+        }
+        "#,
+    );
+
+    assert_eq!(
+        session.html(),
+        "<div class=\"card\"><h3>Tea</h3><p>Green</p></div>\
+         <div class=\"card\"><h3>Ink</h3><p>Black</p></div>"
+    );
+}
+
+#[test]
+fn a_component_can_change_the_page_and_hold_other_components() {
+    let mut session = Session::start(
+        r#"
+        let cart = []
+
+        component price(amount) {
+            span "{amount} coins"
+        }
+
+        component product(name, amount) {
+            p "{name}"
+            price(amount)
+            button "Add {name}" { on click { cart = push(cart, name) } }
+        }
+
+        page {
+            for item in [{ name: "Tea", cost: 4 }, { name: "Ink", cost: 9 }] {
+                product(item.name, item.cost)
+            }
+
+            p "In the cart: {cart.join(", ")}"
+        }
+        "#,
+    );
+
+    assert!(
+        session.html().contains("<p>Ink</p><span>9 coins</span>"),
+        "{}",
+        session.html()
+    );
+
+    session.click("button", "Add Ink");
+    session.click("button", "Add Tea");
+
+    assert!(
+        session.html().contains("<p>In the cart: Ink, Tea</p>"),
+        "{}",
+        session.html()
+    );
+}
+
+#[test]
+fn a_component_that_keeps_placing_itself_is_stopped() {
+    let endless = common::runtime_error(
+        r#"
+        component echo(depth) {
+            p "{depth}"
+            echo(depth + 1)
+        }
+
+        page {
+            echo(1)
+        }
+        "#,
+    );
+
+    assert!(
+        endless.contains("echo() is placed inside itself too many times"),
+        "{endless}"
+    );
+
+    let counted = Session::start(
+        r#"
+        component steps(left) {
+            if left > 0 {
+                span "{left}"
+                steps(left - 1)
+            }
+        }
+
+        page {
+            steps(3)
+        }
+        "#,
+    );
+
+    assert_eq!(counted.html(), "<span>3</span><span>2</span><span>1</span>");
+}
+
+#[test]
+fn a_dropdown_keeps_its_summary_and_starts_open_when_asked() {
+    let session = Session::start(
+        r#"
+        page {
+            details {
+                summary "Closed"
+                p "Hidden until clicked"
+            }
+
+            details {
+                open: true
+                summary "Open"
+                p "Shown from the start"
+            }
+        }
+        "#,
+    );
+
+    assert_eq!(
+        session.html(),
+        "<details><summary>Closed</summary><p>Hidden until clicked</p></details>\
+         <details open=\"\"><summary>Open</summary><p>Shown from the start</p></details>"
+    );
+}

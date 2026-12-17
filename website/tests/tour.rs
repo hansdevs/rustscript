@@ -2,6 +2,9 @@ use rustscript::{Bundle, Diagnostic};
 use rustscript_core::{check, link};
 use website::site::{Block, tour};
 
+const PICTURE: &str = "data:image/png;base64,";
+const SOUND: &str = "data:audio/wav;base64,";
+
 fn source(block: &Block) -> String {
     let lines: Vec<String> = block
         .lines
@@ -18,6 +21,9 @@ fn problems(source: &str) -> Vec<String> {
         files: vec![
             ("example.rsx".to_string(), source.to_string()),
             ("app.css".to_string(), String::new()),
+            ("logo.png".to_string(), PICTURE.to_string()),
+            ("ship.png".to_string(), PICTURE.to_string()),
+            ("hit.wav".to_string(), SOUND.to_string()),
         ],
     };
 
@@ -155,6 +161,30 @@ fn page_code_is_coloured_piece_by_piece() {
             pair("}", "brace"),
             pair("!\"", "string"),
             pair(")", "bracket"),
+        ]
+    );
+
+    assert_eq!(
+        kinds("component card(title, note) {"),
+        [
+            pair("component", "declaration"),
+            pair("card", "function"),
+            pair("(", "bracket"),
+            pair("title", "variable"),
+            pair(",", "separator"),
+            pair("note", "variable"),
+            pair(")", "bracket"),
+            pair("{", "bracket"),
+        ]
+    );
+
+    assert_eq!(
+        kinds("import \"ship.png\" as player"),
+        [
+            pair("import", "declaration"),
+            pair("\"ship.png\"", "string"),
+            pair("as", "declaration"),
+            pair("player", "variable"),
         ]
     );
 

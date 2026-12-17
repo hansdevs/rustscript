@@ -80,6 +80,12 @@ impl Dom for NativeDom<'_> {
 
     fn listen(&mut self, _node: NodeId, _event: &str) {}
 
+    fn unlisten(&mut self, _node: NodeId, _event: &str) {}
+
+    fn load_image(&mut self, _number: usize, _source: &str) {}
+
+    fn draw(&mut self, _node: NodeId, _shapes: &str) {}
+
     fn set_stylesheet(&mut self, css: &str) {
         self.mutator.set_node_text(self.anchors.stylesheet, css);
     }

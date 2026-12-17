@@ -1,0 +1,21 @@
+[package]
+name = "pong"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "pong"
+path = "src/main.rs"
+
+[features]
+native = ["rustscript/native"]
+
+[dependencies]
+rustscript = { workspace = true }
+
+[dev-dependencies]
+rustscript-core = { workspace = true }

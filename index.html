@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-T3KdjjCDSnGYcgy2x+X5H0I8wY+hnlp98sGUrmbJPy4=' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RustScript</title>
 <link rel="icon" href="data:image/png;base64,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">
@@ -16,6 +17,13 @@
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   const nodes = new Map([[0, document.body]]);
+  const heard = new Map();
+  const held = new Map();
+  const claimed = new Set();
+  const pictures = new Map();
+  const sounds = new Map();
+  const drawn = new WeakMap();
+  const stale = new Set();
   const stylesheet = document.head.appendChild(document.createElement("style"));
 
   let next = 1;
@@ -36,24 +44,169 @@
     return wanted.length === given.length && wanted.every((part, at) => part.startsWith("{") || part === given[at]);
   };
 
+  const named = (key) => (key.length === 1 ? key.toLowerCase() : key);
+  const typing = (target) => target.closest?.("input, textarea, select, [contenteditable]");
+
+  const holding = (key) => {
+    claimed.add(key);
+
+    return [...held.values()].includes(key);
+  };
+
+  addEventListener("keydown", (event) => {
+    const key = named(event.key ?? "");
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+
+    held.set(event.code, key);
+
+    if (claimed.has(key) && plain && !typing(event.target)) event.preventDefault();
+  });
+
+  addEventListener("keyup", (event) => held.delete(event.code));
+  addEventListener("blur", () => held.clear());
+
   const ticks = {
-    frame: (run) => requestAnimationFrame(run),
-    second: (run) => setTimeout(run, 1000),
+    frame: { wait: (run) => requestAnimationFrame(run), longest: 0.1 },
+    second: { wait: (run) => setTimeout(run, 1000), longest: Infinity },
+  };
+
+  const point = (target, event) => {
+    if (event.clientX === undefined) return [0, 0];
+
+    const box = target.getBoundingClientRect();
+    const x = event.clientX - box.left - target.clientLeft;
+    const y = event.clientY - box.top - target.clientTop;
+    const scaled = target instanceof HTMLCanvasElement && target.clientWidth && target.clientHeight;
+
+    return scaled ? [(x * target.width) / target.clientWidth, (y * target.height) / target.clientHeight] : [x, y];
+  };
+
+  const send = (node, name, event) => {
+    if (name === "submit") event.preventDefault();
+
+    const target = event.currentTarget;
+
+    emit(node, name, String(target.value ?? ""), event.key ?? "", target.checked ? 1 : 0, ...point(target, event), 0);
   };
 
   const listen = (node, name) => {
-    const wait = ticks[name];
+    const stops = heard.get(node) ?? heard.set(node, new Map()).get(node);
+    const pace = ticks[name];
 
-    if (!wait) return nodes.get(node).addEventListener(name, (event) => send(node, name, event));
+    if (!pace) {
+      const target = nodes.get(node);
+      const handle = (event) => send(node, name, event);
 
-    const run = () => {
-      if (!nodes.has(node)) return;
+      target.addEventListener(name, handle);
 
-      tick(node, name);
-      wait(run);
+      return stops.set(name, () => target.removeEventListener(name, handle));
+    }
+
+    let running = true;
+    let last;
+
+    const run = (now = performance.now()) => {
+      if (!running || !nodes.has(node)) return;
+
+      const passed = last === undefined ? 0 : Math.min((now - last) / 1000, pace.longest);
+
+      if (tick(node, name, passed) !== false) last = now;
+
+      pace.wait(run);
     };
 
-    wait(run);
+    stops.set(name, () => (running = false));
+    pace.wait(run);
+  };
+
+  const unlisten = (node, name) => {
+    heard.get(node)?.get(name)?.();
+    heard.get(node)?.delete(name);
+  };
+
+  const discard = (node) => {
+    nodes.delete(node);
+    heard.delete(node);
+  };
+
+  const shapes = {
+    rect: (pen, [x, y, width, height, colour]) => {
+      pen.fillStyle = colour;
+      pen.fillRect(x, y, width, height);
+    },
+    circle: (pen, [x, y, radius, colour]) => {
+      pen.fillStyle = colour;
+      pen.beginPath();
+      pen.arc(x, y, Math.max(0, radius), 0, 2 * Math.PI);
+      pen.fill();
+    },
+    line: (pen, [x, y, toX, toY, colour, width]) => {
+      pen.strokeStyle = colour;
+      pen.lineWidth = width;
+      pen.beginPath();
+      pen.moveTo(x, y);
+      pen.lineTo(toX, toY);
+      pen.stroke();
+    },
+    text: (pen, [x, y, colour, size, words]) => {
+      pen.fillStyle = colour;
+      pen.font = `${size}px ${getComputedStyle(pen.canvas).fontFamily}`;
+      pen.fillText(words, x, y);
+    },
+    image: (pen, [number, ...place]) => {
+      const image = pictures.get(Number(number));
+
+      if (image?.complete && image.naturalWidth) pen.drawImage(image, ...place);
+    },
+  };
+
+  const redraw = (canvas) => {
+    const list = drawn.get(canvas);
+
+    if (list === undefined) return;
+
+    const pen = canvas.getContext("2d");
+
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    pen.textBaseline = "top";
+
+    for (const line of list.split("\n")) {
+      const [shape, ...details] = line.split("\t");
+
+      shapes[shape]?.(pen, details);
+    }
+  };
+
+  const settle = () => {
+    stale.forEach(redraw);
+    stale.clear();
+  };
+
+  const draw = (node, list) => {
+    const canvas = nodes.get(node);
+
+    drawn.set(canvas, list);
+
+    if (!stale.size) queueMicrotask(settle);
+
+    stale.add(canvas);
+  };
+
+  const picture = (number, source) => {
+    const image = new Image();
+
+    image.onload = () => document.querySelectorAll("canvas").forEach(redraw);
+    image.src = source;
+    pictures.set(number, image);
+  };
+
+  const play = (source) => {
+    const sound = sounds.get(source) ?? sounds.set(source, new Audio(source)).get(source);
+
+    sound
+      .cloneNode()
+      .play()
+      .catch(() => {});
   };
 
   const text = (pointer, length) => decoder.decode(new Uint8Array(wasm.memory.buffer, pointer, length));
@@ -89,14 +242,6 @@
     node.removeAttribute(name);
   };
 
-  const send = (node, name, event) => {
-    if (name === "submit") event.preventDefault();
-
-    const target = event.currentTarget;
-
-    emit(node, name, String(target.value ?? ""), event.key ?? "", target.checked ? 1 : 0);
-  };
-
   const report = (message) => {
     if (!message) return overlay?.remove();
 
@@ -123,16 +268,22 @@
       insert_before: (parent, child, before) => nodes.get(parent).insertBefore(nodes.get(child), nodes.get(before)),
       remove: (node) => {
         nodes.get(node).remove();
-        nodes.delete(node);
+        discard(node);
       },
-      forget: (node) => nodes.delete(node),
+      forget: (node) => discard(node),
       listen: (node, pointer, length) => listen(node, text(pointer, length)),
+      unlisten: (node, pointer, length) => unlisten(node, text(pointer, length)),
+      load_image: (number, pointer, length) => picture(number, text(pointer, length)),
+      draw: (node, pointer, length) => draw(node, text(pointer, length)),
       set_stylesheet: (pointer, length) => (stylesheet.textContent = text(pointer, length)),
       set_title: (pointer, length) => (document.title = text(pointer, length)),
       print: (pointer, length) => console.log(text(pointer, length)),
       report: (pointer, length) => report(text(pointer, length)),
       now: () => performance.now(),
       copy: (pointer, length) => navigator.clipboard?.writeText(text(pointer, length)).catch(() => {}),
+      held: (pointer, length) => Number(holding(text(pointer, length))),
+      random: () => Math.random(),
+      play: (pointer, length) => play(text(pointer, length)),
       pages: (pointer, length) => (pages = text(pointer, length).split("\n")),
     },
   };
@@ -179,10 +330,15 @@
       insert_before: (parent, child, before) => nodes.get(parent).insertBefore(nodes.get(child), nodes.get(before)),
       remove: (id) => {
         nodes.get(id).remove();
-        nodes.delete(id);
+        discard(id);
       },
-      forget: (id) => nodes.delete(id),
+      forget: (id) => discard(id),
       listen,
+      unlisten,
+      picture,
+      draw,
+      play,
+      claim: (key) => claimed.add(key),
       stylesheet: (css) => (stylesheet.textContent = css),
       title: (title) => (document.title = title),
       copy: (value) => navigator.clipboard?.writeText(value).catch(() => {}),
@@ -190,7 +346,7 @@
     };
 
     const ask = async (path, body) => {
-      const response = await fetch(`${server}/${path}`, { method: "POST", body });
+      const response = await fetch(`${server}/${path}`, { method: "POST", body, headers: { "x-rustscript": "1" } });
 
       if (response.status === 410) return location.reload();
       if (!response.ok) return report(await response.text());
@@ -201,17 +357,20 @@
     const call = (path, body) =>
       (queue = queue.then(() => ask(path, body)).catch(() => report("The server cannot be reached.")));
 
+    const happened = (node, name, value, key, checked, x, y, passed) =>
+      call("event", [session, node, name, key, checked, x, y, passed, [...held.values()].join("\t"), value].join("\n"));
+
     let waiting = 0;
 
     const mark = (element, busy) => element.toggleAttribute("data-busy", busy);
 
-    emit = (node, name, value, key, checked) => {
+    emit = (node, name, value, key, checked, x = 0, y = 0, passed = 0) => {
       const sender = nodes.get(node);
 
       mark(sender, true);
       mark(document.body, ++waiting > 0);
 
-      call("event", [session, node, name, key, checked, value].join("\n")).then(() => {
+      happened(node, name, value, key, checked, x, y, passed).then(() => {
         mark(sender, false);
         mark(document.body, --waiting > 0);
       });
@@ -221,11 +380,11 @@
 
     let ticking = false;
 
-    tick = (node, name) => {
-      if (ticking) return;
+    tick = (node, name, passed) => {
+      if (ticking) return false;
 
       ticking = true;
-      call("event", [session, node, name, "", 0, ""].join("\n")).then(() => (ticking = false));
+      happened(node, name, "", "", 0, 0, 0, passed).then(() => (ticking = false));
     };
 
     visit = (path) => emit(0, "visit", path, "", 0);
@@ -233,11 +392,11 @@
     return call("join", address());
   }
 
-  emit = (node, name, value, key, checked) =>
-    wasm.rustscript_dispatch(node, ...pass(name), ...pass(value), ...pass(key), checked);
+  emit = (node, name, value, key, checked, x = 0, y = 0, passed = 0) =>
+    wasm.rustscript_dispatch(node, ...pass(name), ...pass(value), ...pass(key), checked, x, y, passed);
 
   wasm = (await WebAssembly.instantiateStreaming(fetch(app), imports)).instance.exports;
-  tick = (node, name) => emit(node, name, "", "", 0);
+  tick = (node, name, passed) => emit(node, name, "", "", 0, 0, 0, passed);
   visit = (path) => wasm.rustscript_navigate(...pass(path));
 
   visit(address());

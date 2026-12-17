@@ -23,12 +23,18 @@ mod bridge {
         pub fn remove(node: u32);
         pub fn forget(node: u32);
         pub fn listen(node: u32, event: *const u8, length: usize);
+        pub fn unlisten(node: u32, event: *const u8, length: usize);
+        pub fn load_image(number: usize, source: *const u8, length: usize);
+        pub fn draw(node: u32, shapes: *const u8, length: usize);
         pub fn set_stylesheet(css: *const u8, length: usize);
         pub fn set_title(title: *const u8, length: usize);
         pub fn print(text: *const u8, length: usize);
         pub fn report(text: *const u8, length: usize);
         pub fn now() -> f64;
         pub fn copy(text: *const u8, length: usize);
+        pub fn held(key: *const u8, length: usize) -> u32;
+        pub fn random() -> f64;
+        pub fn play(sound: *const u8, length: usize);
         pub fn pages(paths: *const u8, length: usize);
     }
 }
@@ -98,6 +104,18 @@ impl Dom for WebDom {
         unsafe { bridge::listen(handle(node), event.as_ptr(), event.len()) }
     }
 
+    fn unlisten(&mut self, node: NodeId, event: &str) {
+        unsafe { bridge::unlisten(handle(node), event.as_ptr(), event.len()) }
+    }
+
+    fn load_image(&mut self, number: usize, source: &str) {
+        unsafe { bridge::load_image(number, source.as_ptr(), source.len()) }
+    }
+
+    fn draw(&mut self, node: NodeId, shapes: &str) {
+        unsafe { bridge::draw(handle(node), shapes.as_ptr(), shapes.len()) }
+    }
+
     fn set_stylesheet(&mut self, css: &str) {
         unsafe { bridge::set_stylesheet(css.as_ptr(), css.len()) }
     }
@@ -118,6 +136,9 @@ fn hooks() -> Hooks {
         print: Box::new(|line| unsafe { bridge::print(line.as_ptr(), line.len()) }),
         now: Box::new(|| unsafe { bridge::now() }),
         copy: Box::new(|text| unsafe { bridge::copy(text.as_ptr(), text.len()) }),
+        held: Box::new(|key| unsafe { bridge::held(key.as_ptr(), key.len()) != 0 }),
+        random: Box::new(|| unsafe { bridge::random() }),
+        play: Box::new(|sound| unsafe { bridge::play(sound.as_ptr(), sound.len()) }),
         called: None,
     }
 }
@@ -187,6 +208,9 @@ pub extern "C" fn rustscript_dispatch(
     key: *mut u8,
     key_length: usize,
     checked: u32,
+    x: f64,
+    y: f64,
+    dt: f64,
 ) {
     let event = received(event, event_length);
 
@@ -194,6 +218,9 @@ pub extern "C" fn rustscript_dispatch(
         value: received(value, value_length),
         key: received(key, key_length),
         checked: checked != 0,
+        x,
+        y,
+        dt,
     };
 
     with_app(|app| {

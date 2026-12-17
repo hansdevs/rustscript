@@ -12,6 +12,8 @@ pub struct Session {
     pub dom: MemoryDom,
     pub printed: Rc<RefCell<Vec<String>>>,
     pub copied: Rc<RefCell<Vec<String>>>,
+    pub played: Rc<RefCell<Vec<String>>>,
+    pub held: Rc<RefCell<Vec<String>>>,
 }
 
 impl Session {
@@ -30,14 +32,20 @@ impl Session {
     pub fn launch(mut app: App) -> Session {
         let printed = Rc::new(RefCell::new(Vec::new()));
         let copied = Rc::new(RefCell::new(Vec::new()));
+        let played = Rc::new(RefCell::new(Vec::new()));
+        let held = Rc::new(RefCell::new(Vec::<String>::new()));
         let sink = printed.clone();
         let clipboard = copied.clone();
+        let speaker = played.clone();
+        let keyboard = held.clone();
 
         app.set_hooks(Hooks {
             print: Box::new(move |line| sink.borrow_mut().push(line.to_string())),
             now: Box::new(|| 0.0),
             copy: Box::new(move |text| clipboard.borrow_mut().push(text.to_string())),
-            called: None,
+            held: Box::new(move |key| keyboard.borrow().iter().any(|held| held == key)),
+            play: Box::new(move |sound| speaker.borrow_mut().push(sound.to_string())),
+            ..Hooks::default()
         });
 
         let mut dom = MemoryDom::new();
@@ -50,6 +58,8 @@ impl Session {
             dom,
             printed,
             copied,
+            played,
+            held,
         }
     }
 
@@ -63,6 +73,33 @@ impl Session {
 
     pub fn copied(&self) -> Vec<String> {
         self.copied.borrow().clone()
+    }
+
+    pub fn played(&self) -> Vec<String> {
+        self.played.borrow().clone()
+    }
+
+    pub fn hold(&mut self, keys: &[&str]) {
+        *self.held.borrow_mut() = keys.iter().map(|key| key.to_string()).collect();
+    }
+
+    pub fn canvas(&self) -> String {
+        let node = self
+            .dom
+            .find_tag("canvas")
+            .unwrap_or_else(|| panic!("no <canvas>"));
+
+        self.dom.drawing(node).unwrap_or_default().to_string()
+    }
+
+    pub fn frame(&mut self, seconds: f64) -> usize {
+        let body = self.dom.body();
+        let data = EventData {
+            dt: seconds,
+            ..EventData::default()
+        };
+
+        self.fire(body, "frame", data)
     }
 
     pub fn click(&mut self, tag: &str, text: &str) -> usize {

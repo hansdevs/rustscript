@@ -116,7 +116,10 @@ pub struct Stmt {
 
 #[derive(Debug, Clone)]
 pub enum StmtKind {
-    Import(String),
+    Import {
+        path: String,
+        name: Option<String>,
+    },
     UseRust(Vec<Name>),
     Let {
         name: String,
@@ -127,6 +130,7 @@ pub enum StmtKind {
         value: Expr,
     },
     Function(Rc<Function>),
+    Component(Rc<Component>),
     Return(Option<Expr>),
     If {
         condition: Expr,
@@ -156,19 +160,27 @@ pub struct Function {
 }
 
 #[derive(Debug, Clone)]
-pub enum Target {
-    Name(String),
-    Index { name: String, index: Expr },
-    Field { name: String, field: String },
+pub struct Component {
+    pub name: String,
+    pub parameters: Vec<String>,
+    pub body: Vec<Element>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Target {
+    pub name: String,
+    pub path: Vec<Step>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Step {
+    Index(Expr),
+    Field(String),
 }
 
 impl Target {
     pub fn root(&self) -> &str {
-        match self {
-            Target::Name(name) => name,
-            Target::Index { name, .. } => name,
-            Target::Field { name, .. } => name,
-        }
+        &self.name
     }
 }
 
@@ -270,6 +282,7 @@ pub struct Page {
     pub path: Option<String>,
     pub title: Option<Expr>,
     pub styles: Vec<StyleProp>,
+    pub handlers: Vec<Handler>,
     pub children: Vec<Element>,
 }
 
@@ -286,6 +299,11 @@ pub enum Element {
         iterable: Expr,
         body: Vec<Element>,
     },
+    Use {
+        name: String,
+        arguments: Vec<Expr>,
+        span: Span,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -295,6 +313,7 @@ pub struct Tag {
     pub attributes: Vec<Attribute>,
     pub styles: Vec<StyleProp>,
     pub handlers: Vec<Handler>,
+    pub drawing: Option<Drawing>,
     pub children: Vec<Element>,
     pub span: Span,
 }
@@ -316,5 +335,11 @@ pub struct StyleProp {
 pub struct Handler {
     pub event: String,
     pub body: Rc<Vec<Stmt>>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct Drawing {
+    pub body: Vec<Stmt>,
     pub span: Span,
 }

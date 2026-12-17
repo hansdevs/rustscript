@@ -1,9 +1,12 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::ast::{BinaryOp, Expr, ExprKind, Function, Program, Stmt, StmtKind, Target, TextPart, UnaryOp};
+use crate::ast::{
+    BinaryOp, Component, Expr, ExprKind, Function, Program, Step, Stmt, StmtKind, Target, TextPart, UnaryOp,
+};
 use crate::builtins::{self, Hooks};
 use crate::contract::STATE;
+use crate::draw::{self, Pictures};
 use crate::host::FAILED;
 use crate::host::Host;
 use crate::source::{Fault, Outcome, Span};
@@ -24,11 +27,19 @@ pub struct Interpreter {
     globals: Scope,
     frames: Vec<Scope>,
     functions: HashMap<String, Rc<Function>>,
+    components: HashMap<String, Rc<Component>>,
     host: Host,
     hooks: Hooks,
     query: Vec<(String, String)>,
     problem: String,
     failed: bool,
+    canvas: Option<String>,
+    pictures: Pictures,
+}
+
+enum Key {
+    Index(Value),
+    Field(String),
 }
 
 impl Interpreter {
@@ -37,12 +48,42 @@ impl Interpreter {
             globals: Scope::new(),
             frames: Vec::new(),
             functions: HashMap::new(),
+            components: HashMap::new(),
             host,
             hooks: Hooks::default(),
             query: Vec::new(),
             problem: String::new(),
             failed: false,
+            canvas: None,
+            pictures: Pictures::default(),
         }
+    }
+
+    pub fn draw(&mut self, body: &[Stmt]) -> Outcome<String> {
+        let outer = self.canvas.replace(String::new());
+        let outcome = self.run_handler(body, self.locals());
+        let drawn = std::mem::replace(&mut self.canvas, outer).unwrap_or_default();
+
+        outcome.map(|()| drawn)
+    }
+
+    pub fn pictures(&self) -> &[Rc<str>] {
+        self.pictures.sources()
+    }
+
+    fn sketch(&mut self, name: &str, arguments: &[Value]) -> Result<Value, String> {
+        let Some(canvas) = self.canvas.as_mut() else {
+            return Err(format!(
+                "{name}() draws on a canvas, so it only works while a draw block is running"
+            ));
+        };
+
+        let shape = draw::command(name, arguments, &mut self.pictures)?;
+
+        canvas.push_str(&shape);
+        canvas.push('\n');
+
+        Ok(Value::None)
     }
 
     pub fn begin_event(&mut self, forgets_problem: bool) {
@@ -103,6 +144,7 @@ impl Interpreter {
 
     pub fn reset(&mut self) -> Scope {
         self.functions.clear();
+        self.components.clear();
         self.frames.clear();
         std::mem::take(&mut self.globals)
     }
@@ -111,8 +153,14 @@ impl Interpreter {
         self.sync_state();
 
         for statement in &program.statements {
-            if let StmtKind::Function(function) = &statement.kind {
-                self.functions.insert(function.name.clone(), function.clone());
+            match &statement.kind {
+                StmtKind::Function(function) => {
+                    self.functions.insert(function.name.clone(), function.clone());
+                }
+                StmtKind::Component(component) => {
+                    self.components.insert(component.name.clone(), component.clone());
+                }
+                _ => {}
             }
         }
 
@@ -134,6 +182,10 @@ impl Interpreter {
         self.frames.pop();
 
         outcome.map(|_| ())
+    }
+
+    pub fn component(&self, name: &str) -> Option<Rc<Component>> {
+        self.components.get(name).cloned()
     }
 
     pub fn push_frame(&mut self, scope: Scope) {
@@ -190,7 +242,7 @@ impl Interpreter {
 
     fn execute(&mut self, statement: &Stmt) -> Outcome<Flow> {
         match &statement.kind {
-            StmtKind::Import(_) | StmtKind::UseRust(_) | StmtKind::Page(_) => {}
+            StmtKind::Import { .. } | StmtKind::UseRust(_) | StmtKind::Page(_) | StmtKind::Component(_) => {}
 
             StmtKind::Function(function) => {
                 self.functions.insert(function.name.clone(), function.clone());
@@ -302,27 +354,18 @@ impl Interpreter {
     }
 
     fn assign(&mut self, target: &Target, value: Value, span: Span) -> Outcome<()> {
-        match target {
-            Target::Name(name) => {
-                *self.slot(name, span)? = value;
-            }
+        let mut keys = Vec::with_capacity(target.path.len());
 
-            Target::Index { name, index } => {
-                let index = self.evaluate(index)?;
-                let slot = self.slot(name, span)?;
-                set_index(slot, &index, value).map_err(|message| Fault::new(span, message))?;
-            }
-
-            Target::Field { name, field } => match self.slot(name, span)? {
-                Value::Record(record) => Rc::make_mut(record).set(field, value),
-                other => {
-                    let message = format!("{} has no fields to set", other.type_name());
-                    return Err(Fault::new(span, message));
-                }
-            },
+        for step in &target.path {
+            keys.push(match step {
+                Step::Index(index) => Key::Index(self.evaluate(index)?),
+                Step::Field(name) => Key::Field(name.clone()),
+            });
         }
 
-        Ok(())
+        let slot = self.slot(&target.name, span)?;
+
+        store(slot, &keys, value).map_err(|message| Fault::new(span, message))
     }
 
     pub fn evaluate(&mut self, expression: &Expr) -> Outcome<Value> {
@@ -471,6 +514,12 @@ impl Interpreter {
 
         if name == "problem" {
             return Ok(Value::text(&self.problem));
+        }
+
+        if draw::is_shape(name) {
+            return self
+                .sketch(name, &arguments)
+                .map_err(|message| Fault::new(span, message));
         }
 
         builtins::call(name, &arguments, &mut self.hooks).map_err(|message| Fault::new(span, message))
@@ -661,23 +710,42 @@ fn get_index(receiver: &Value, index: &Value) -> Result<Value, String> {
     }
 }
 
-fn set_index(slot: &mut Value, index: &Value, value: Value) -> Result<(), String> {
-    match (slot, index) {
-        (Value::List(items), Value::Int(index)) => {
+fn store(slot: &mut Value, keys: &[Key], value: Value) -> Result<(), String> {
+    match keys.split_first() {
+        Some((key, deeper)) => store(member(slot, key, deeper.is_empty())?, deeper, value),
+        None => {
+            *slot = value;
+            Ok(())
+        }
+    }
+}
+
+fn member<'a>(slot: &'a mut Value, key: &Key, is_last: bool) -> Result<&'a mut Value, String> {
+    match (slot, key) {
+        (Value::List(items), Key::Index(Value::Int(index))) => {
             let position = position(*index, items.len())?;
-            Rc::make_mut(items)[position] = value;
-            Ok(())
+            Ok(&mut Rc::make_mut(items)[position])
         }
-        (Value::Record(record), Value::Str(name)) => {
-            Rc::make_mut(record).set(name, value);
-            Ok(())
-        }
-        (slot, index) => Err(format!(
+        (Value::Record(record), Key::Index(Value::Str(name))) => field(Rc::make_mut(record), name, is_last),
+        (Value::Record(record), Key::Field(name)) => field(Rc::make_mut(record), name, is_last),
+        (slot, Key::Index(index)) => Err(format!(
             "{} cannot be indexed with {}",
             slot.type_name(),
             index.type_name()
         )),
+        (slot, Key::Field(_)) => Err(format!("{} has no fields to set", slot.type_name())),
     }
+}
+
+fn field<'a>(record: &'a mut Record, name: &str, may_add: bool) -> Result<&'a mut Value, String> {
+    if may_add || record.get(name).is_some() {
+        return Ok(record.entry(name));
+    }
+
+    Err(format!(
+        "there is no field '{name}' here; the fields are: {}",
+        record.names().join(", ")
+    ))
 }
 
 fn get_field(receiver: &Value, name: &str) -> Result<Value, String> {

@@ -34,6 +34,18 @@ impl Record {
         }
     }
 
+    pub fn entry(&mut self, name: &str) -> &mut Value {
+        let position = match self.fields.iter().position(|(field, _)| &**field == name) {
+            Some(position) => position,
+            None => {
+                self.fields.push((Rc::from(name), Value::None));
+                self.fields.len() - 1
+            }
+        };
+
+        &mut self.fields[position].1
+    }
+
     pub fn names(&self) -> Vec<&str> {
         self.fields.iter().map(|(name, _)| &**name).collect()
     }

@@ -23,6 +23,132 @@ fn copy_class(source) {
     return "copy"
 }
 
+component words(spans) {
+    for span in spans {
+        if span.link != "" {
+            a "{span.text}" { href: "{span.link}" }
+        } else if span.code {
+            code "{span.text}"
+        } else {
+            text "{span.text}"
+        }
+    }
+}
+
+component bullets(items) {
+    ul {
+        for item in items {
+            li { words(item.spans) }
+        }
+    }
+}
+
+component step(block) {
+    p {
+        class: "step"
+
+        span "{block.label}" { class: "number" }
+        span { words(block.spans) }
+    }
+}
+
+component snippet(block) {
+    div {
+        class: "snippet {block.language}"
+
+        div {
+            class: "code"
+
+            for line in block.lines {
+                div {
+                    class: "line"
+
+                    for token in line.tokens {
+                        span "{token.text}" { class: "{token.kind}" }
+                    }
+                }
+            }
+        }
+
+        if block.language != "text" {
+            button "{copy_label(block.source)}" {
+                class: "{copy_class(block.source)}"
+
+                on click {
+                    copy(block.source)
+                    copied = block.source
+                }
+            }
+        }
+    }
+}
+
+component release(block) {
+    details {
+        class: "release"
+
+        summary {
+            img { src: "{logo}" alt: "" }
+
+            for span in block.spans {
+                if span.code {
+                    span "{span.text}" { class: "version" }
+                } else {
+                    span "{span.text}" { class: "worn" }
+                }
+            }
+        }
+
+        bullets(block.items)
+    }
+}
+
+component counter() {
+    div {
+        class: "live"
+
+        p "{state.count}" { class: "count" }
+        p "{verdict(state.count)}" { class: "worn" }
+
+        div {
+            class: "actions"
+            button "Add 1" { on click { add(1) } }
+            button "Add 10" { on click { add(10) } }
+            button "Reset" { class: "quiet" on click { reset() } }
+        }
+
+        if len(state.history) > 0 {
+            p "So far: {state.history.join(", ")}" { class: "worn" }
+        }
+    }
+}
+
+component part(block) {
+    if block.kind == "text" {
+        p { words(block.spans) }
+    }
+
+    if block.kind == "step" {
+        step(block)
+    }
+
+    if block.kind == "list" {
+        bullets(block.items)
+    }
+
+    if block.kind == "code" {
+        snippet(block)
+    }
+
+    if block.kind == "release" {
+        release(block)
+    }
+
+    if block.kind == "live" {
+        counter()
+    }
+}
+
 page {
     title: "RustScript"
 
@@ -73,122 +199,7 @@ page {
                 h2 "{feature.title}"
 
                 for block in feature.blocks {
-                    if block.kind == "text" {
-                        p {
-                            for span in block.spans {
-                                if span.link != "" {
-                                    a "{span.text}" { href: "{span.link}" }
-                                } else if span.code {
-                                    code "{span.text}"
-                                } else {
-                                    text "{span.text}"
-                                }
-                            }
-                        }
-                    }
-
-                    if block.kind == "step" {
-                        p {
-                            class: "step"
-
-                            span "{block.label}" { class: "number" }
-
-                            span {
-                                for span in block.spans {
-                                    if span.code {
-                                        code "{span.text}"
-                                    } else {
-                                        text "{span.text}"
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if block.kind == "list" {
-                        ul {
-                            for item in block.items {
-                                li {
-                                    for span in item.spans {
-                                        if span.link != "" {
-                                            a "{span.text}" { href: "{span.link}" }
-                                        } else if span.code {
-                                            code "{span.text}"
-                                        } else {
-                                            text "{span.text}"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if block.kind == "code" {
-                        div {
-                            class: "snippet {block.language}"
-
-                            div {
-                                class: "code"
-
-                                for line in block.lines {
-                                    div {
-                                        class: "line"
-
-                                        for token in line.tokens {
-                                            span "{token.text}" { class: "{token.kind}" }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if block.language != "text" {
-                                button "{copy_label(block.source)}" {
-                                    class: "{copy_class(block.source)}"
-
-                                    on click {
-                                        copy(block.source)
-                                        copied = block.source
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if block.kind == "release" {
-                        div {
-                            class: "release"
-
-                            img { src: "{logo}" alt: "" }
-
-                            for span in block.spans {
-                                if span.code {
-                                    span "{span.text}" { class: "version" }
-                                } else {
-                                    span "{span.text}" { class: "worn" }
-                                }
-                            }
-                        }
-                    }
-
-                    if block.kind == "live" {
-                        div {
-                            class: "live"
-
-                            p "{state.count}" { class: "count" }
-                            p "{verdict(state.count)}" { class: "worn" }
-
-                            div {
-                                class: "actions"
-                                button "Add 1" { on click { add(1) } }
-                                button "Add 10" { on click { add(10) } }
-                                button "Reset" { class: "quiet" on click { reset() } }
-                            }
-
-                            if len(state.history) > 0 {
-                                p "So far: {state.history.join(", ")}" { class: "worn" }
-                            }
-                        }
-                    }
+                    part(block)
                 }
             }
         }

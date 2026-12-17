@@ -1,11 +1,14 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NodeId(pub u64);
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct EventData {
     pub value: String,
     pub key: String,
     pub checked: bool,
+    pub x: f64,
+    pub y: f64,
+    pub dt: f64,
 }
 
 pub trait Dom {
@@ -30,6 +33,12 @@ pub trait Dom {
     fn forget(&mut self, node: NodeId);
 
     fn listen(&mut self, node: NodeId, event: &str);
+
+    fn unlisten(&mut self, node: NodeId, event: &str);
+
+    fn load_image(&mut self, number: usize, source: &str);
+
+    fn draw(&mut self, node: NodeId, shapes: &str);
 
     fn set_stylesheet(&mut self, css: &str);
 

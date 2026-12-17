@@ -3,10 +3,13 @@ use std::cell::RefCell;
 const LIFETIME: &str = "Path=/; HttpOnly; SameSite=Lax";
 const A_MONTH: u32 = 30 * 24 * 60 * 60;
 
+const OVER_HTTPS: &str = "; Secure";
+
 #[derive(Default)]
 struct Seat {
     cookies: Vec<(String, String)>,
     changes: Vec<String>,
+    secure: bool,
 }
 
 thread_local! {
@@ -39,6 +42,11 @@ fn keep(name: &str, value: Option<&str>) {
     SEAT.with(|seat| {
         let mut seat = seat.borrow_mut();
 
+        let change = match seat.secure {
+            true => format!("{change}{OVER_HTTPS}"),
+            false => change,
+        };
+
         seat.cookies.retain(|(kept, _)| kept != name);
         seat.cookies
             .extend(value.map(|value| (name.to_string(), value.to_string())));
@@ -64,7 +72,7 @@ pub fn clear_cookie(name: &str) {
     keep(name, None);
 }
 
-pub fn enter(header: &str) {
+pub fn enter(header: &str, secure: bool) {
     let cookies = header
         .split(';')
         .filter_map(|pair| pair.trim().split_once('='))
@@ -80,6 +88,7 @@ pub fn enter(header: &str) {
         *seat.borrow_mut() = Seat {
             cookies,
             changes: Vec::new(),
+            secure,
         }
     });
 }

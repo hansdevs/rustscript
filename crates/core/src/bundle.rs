@@ -1,13 +1,14 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use crate::ast::{Expr, ExprKind, Program, Stmt, StmtKind, TextPart};
 use crate::parser;
 use crate::source::{Diagnostic, Fault, Span};
+use crate::token::keyword;
 
 const HEADER: &str = "rustscript-bundle 1";
 
-const IMAGE_TYPES: &[(&str, &str)] = &[
+const MEDIA_TYPES: &[(&str, &str)] = &[
     ("png", "image/png"),
     ("jpg", "image/jpeg"),
     ("jpeg", "image/jpeg"),
@@ -16,6 +17,9 @@ const IMAGE_TYPES: &[(&str, &str)] = &[
     ("webp", "image/webp"),
     ("ico", "image/x-icon"),
     ("bmp", "image/bmp"),
+    ("wav", "audio/wav"),
+    ("mp3", "audio/mpeg"),
+    ("ogg", "audio/ogg"),
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -118,7 +122,7 @@ impl Loader for Files {
         let full = self.root.join(path);
         let unreadable = |error: std::io::Error| format!("cannot read '{path}': {error}");
 
-        match image_type(path) {
+        match media_type(path) {
             Some(mime) => {
                 let bytes = std::fs::read(&full).map_err(unreadable)?;
                 Ok(format!("data:{mime};base64,{}", base64(&bytes)))
@@ -134,16 +138,16 @@ fn extension(path: &str) -> &str {
         .unwrap_or("")
 }
 
-fn image_type(path: &str) -> Option<&'static str> {
+fn media_type(path: &str) -> Option<&'static str> {
     let extension = extension(path).to_lowercase();
 
-    IMAGE_TYPES
+    MEDIA_TYPES
         .iter()
         .find(|(known, _)| *known == extension)
         .map(|(_, mime)| *mime)
 }
 
-fn base64(bytes: &[u8]) -> String {
+pub fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -194,6 +198,15 @@ fn variable_name(path: &str) -> String {
         .collect()
 }
 
+fn is_usable(name: &str) -> bool {
+    let starts_well = name
+        .chars()
+        .next()
+        .is_some_and(|first| first.is_alphabetic() || first == '_');
+
+    starts_well && keyword(name).is_none()
+}
+
 pub struct Linked {
     pub program: Program,
     pub bundle: Bundle,
@@ -208,6 +221,7 @@ pub fn link(entry: &str, loader: &dyn Loader) -> Result<Linked, Vec<Diagnostic>>
             files: Vec::new(),
         },
         visited: HashSet::new(),
+        named: HashMap::new(),
         problems: Vec::new(),
     };
 
@@ -231,6 +245,7 @@ struct Linker<'a> {
     program: Program,
     bundle: Bundle,
     visited: HashSet<String>,
+    named: HashMap<String, String>,
     problems: Vec<Diagnostic>,
 }
 
@@ -252,7 +267,9 @@ impl Linker<'_> {
 
         for statement in statements {
             match &statement.kind {
-                StmtKind::Import(target) => self.import(path, target, statement.span),
+                StmtKind::Import { path: target, name } => {
+                    self.import(path, target, name.as_deref(), statement.span);
+                }
                 _ => self.program.statements.push(statement),
             }
         }
@@ -263,7 +280,7 @@ impl Linker<'_> {
         self.problems.push(diagnostic);
     }
 
-    fn import(&mut self, importer: &str, target: &str, span: Span) {
+    fn import(&mut self, importer: &str, target: &str, name: Option<&str>, span: Span) {
         let path = resolve(importer, target);
 
         let content = match self.loader.load(&path) {
@@ -271,12 +288,20 @@ impl Linker<'_> {
             Err(message) => return self.report(&Fault::new(span, message)),
         };
 
+        let is_media = media_type(&path).is_some();
+
+        if name.is_some() && !is_media {
+            let message = format!("'as' names an image or a sound, and '{target}' is neither");
+            return self.report(&Fault::new(span, message));
+        }
+
         match extension(&path).to_lowercase().as_str() {
             "rsx" => self.module(&path, content),
             "css" => self.stylesheet(&path, content),
-            _ if image_type(&path).is_some() => self.image(&path, content, span),
+            _ if is_media => self.media(&path, target, content, name, span),
             other => {
-                let message = format!("'.{other}' files cannot be imported; use .rsx, .css or an image");
+                let message =
+                    format!("'.{other}' files cannot be imported; use .rsx, .css, an image or a sound");
                 self.report(&Fault::new(span, message));
             }
         }
@@ -289,10 +314,28 @@ impl Linker<'_> {
         }
     }
 
-    fn image(&mut self, path: &str, content: String, span: Span) {
-        if !self.visited.insert(path.to_string()) {
-            return;
+    fn media(&mut self, path: &str, written: &str, content: String, name: Option<&str>, span: Span) {
+        let name = name.map(str::to_string).unwrap_or_else(|| variable_name(path));
+
+        if !is_usable(&name) {
+            let message = format!(
+                "'{written}' would be called '{name}', which cannot be a name; pick one with: import \"{written}\" as picture"
+            );
+            return self.report(&Fault::new(span, message));
         }
+
+        match self.named.get(&name) {
+            Some(known) if known == path => return,
+            Some(known) => {
+                let message = format!(
+                    "'{name}' is already '{known}'; give this file its own name with: import \"{written}\" as other_{name}"
+                );
+                return self.report(&Fault::new(span, message));
+            }
+            None => {}
+        }
+
+        self.named.insert(name.clone(), path.to_string());
 
         let value = Expr {
             kind: ExprKind::Text(vec![TextPart::Literal(content.clone())]),
@@ -300,10 +343,7 @@ impl Linker<'_> {
         };
 
         self.program.statements.push(Stmt {
-            kind: StmtKind::Let {
-                name: variable_name(path),
-                value,
-            },
+            kind: StmtKind::Let { name, value },
             span,
         });
 

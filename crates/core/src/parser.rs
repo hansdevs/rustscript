@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use crate::address::is_well_formed;
 use crate::ast::{
-    Attribute, BinaryOp, Element, Expr, ExprKind, Function, Handler, Name, Page, Stmt, StmtKind, StyleProp,
-    Tag, Target, TextPart, UnaryOp, clean_path,
+    Attribute, BinaryOp, Component, Drawing, Element, Expr, ExprKind, Function, Handler, Name, Page, Step,
+    Stmt, StmtKind, StyleProp, Tag, Target, TextPart, UnaryOp, clean_path,
 };
 use crate::lexer::Lexer;
 use crate::source::{Fault, Outcome, Span};
@@ -11,6 +11,8 @@ use crate::token::{Piece, Spanned, Token, as_word, describe, is_tag};
 
 const ADDRESS: &str = "a page's address starts with '/' and is plain text, with a name in braces for a part that varies, \
                        like page \"/about\" or page \"/notes/{id}\"";
+
+const COMPONENT: &str = "component";
 
 pub struct Parser {
     tokens: Vec<Spanned>,
@@ -59,6 +61,13 @@ impl Parser {
         self.current().first_on_line
     }
 
+    fn opens_brackets(&self, offset: usize) -> bool {
+        let last = self.tokens.len() - 1;
+        let bracket = &self.tokens[(self.position + offset).min(last)];
+
+        bracket.token == Token::LeftParen && !bracket.first_on_line
+    }
+
     fn advance(&mut self) -> Token {
         let token = self.peek().clone();
 
@@ -99,6 +108,10 @@ impl Parser {
         )
     }
 
+    fn at_word(&self, word: &str) -> bool {
+        matches!(self.peek(), Token::Ident(name) if name == word)
+    }
+
     fn identifier(&mut self, wanted: &str) -> Outcome<String> {
         match self.peek().clone() {
             Token::Ident(name) => {
@@ -122,6 +135,7 @@ impl Parser {
             Token::While => self.while_statement()?,
             Token::For => self.for_statement()?,
             Token::Page => self.page()?,
+            Token::Ident(word) if word == COMPONENT && self.defines_component() => self.component()?,
             Token::Break => {
                 self.advance();
                 StmtKind::Break
@@ -141,13 +155,25 @@ impl Parser {
 
         let span = self.span();
 
-        match self.advance() {
+        let path = match self.advance() {
             Token::Text(pieces) => match pieces.as_slice() {
-                [Piece::Literal(path)] => Ok(StmtKind::Import(path.clone())),
-                _ => Err(Fault::new(span, "an import path must be a plain string")),
+                [Piece::Literal(path)] => path.clone(),
+                _ => return Err(Fault::new(span, "an import path must be a plain string")),
             },
-            _ => Err(Fault::new(span, "expected a file path in quotes after 'import'")),
-        }
+            _ => return Err(Fault::new(span, "expected a file path in quotes after 'import'")),
+        };
+
+        let renamed = self.at_word("as") && !self.starts_line();
+
+        let name = match renamed {
+            true => {
+                self.advance();
+                Some(self.identifier("a name for the imported file")?)
+            }
+            false => None,
+        };
+
+        Ok(StmtKind::Import { path, name })
     }
 
     fn use_rust(&mut self) -> Outcome<StmtKind> {
@@ -190,10 +216,7 @@ impl Parser {
         Ok(StmtKind::Let { name, value })
     }
 
-    fn function(&mut self) -> Outcome<StmtKind> {
-        self.advance();
-
-        let name = self.identifier("a function name")?;
+    fn parameters(&mut self) -> Outcome<Vec<String>> {
         let mut parameters = Vec::new();
 
         self.expect(Token::LeftParen)?;
@@ -208,9 +231,35 @@ impl Parser {
 
         self.expect(Token::RightParen)?;
 
+        Ok(parameters)
+    }
+
+    fn function(&mut self) -> Outcome<StmtKind> {
+        self.advance();
+
+        let name = self.identifier("a function name")?;
+        let parameters = self.parameters()?;
         let body = self.block()?;
 
         Ok(StmtKind::Function(Rc::new(Function {
+            name,
+            parameters,
+            body,
+        })))
+    }
+
+    fn defines_component(&self) -> bool {
+        matches!(self.peek_at(1), Token::Ident(_)) && self.opens_brackets(2)
+    }
+
+    fn component(&mut self) -> Outcome<StmtKind> {
+        self.advance();
+
+        let name = self.identifier("a component name")?;
+        let parameters = self.parameters()?;
+        let body = self.elements()?;
+
+        Ok(StmtKind::Component(Rc::new(Component {
             name,
             parameters,
             body,
@@ -347,6 +396,8 @@ impl Parser {
         while !self.check(&Token::RightBrace) {
             if self.check(&Token::Style) {
                 page.styles.extend(self.style_block()?);
+            } else if self.check(&Token::On) {
+                page.handlers.push(self.handler()?);
             } else if self.at_page_title() {
                 self.advance();
                 self.advance();
@@ -362,7 +413,7 @@ impl Parser {
     }
 
     fn at_page_title(&self) -> bool {
-        matches!(self.peek(), Token::Ident(name) if name == "title") && *self.peek_at(1) == Token::Colon
+        self.at_word("title") && *self.peek_at(1) == Token::Colon
     }
 
     fn elements(&mut self) -> Outcome<Vec<Element>> {
@@ -383,8 +434,21 @@ impl Parser {
         match self.peek() {
             Token::If => self.if_element(),
             Token::For => self.for_element(),
+            Token::Ident(_) if self.opens_brackets(1) => self.placement(),
             _ => self.tag().map(Element::Tag),
         }
+    }
+
+    fn placement(&mut self) -> Outcome<Element> {
+        let span = self.span();
+        let name = self.identifier("a component name")?;
+        let arguments = self.arguments()?;
+
+        Ok(Element::Use {
+            name,
+            arguments,
+            span,
+        })
     }
 
     fn if_element(&mut self) -> Outcome<Element> {
@@ -441,6 +505,7 @@ impl Parser {
             attributes: Vec::new(),
             styles: Vec::new(),
             handlers: Vec::new(),
+            drawing: None,
             children: Vec::new(),
             span,
         };
@@ -464,6 +529,8 @@ impl Parser {
             tag.styles.extend(self.style_block()?);
         } else if self.check(&Token::On) {
             tag.handlers.push(self.handler()?);
+        } else if self.at_drawing() {
+            tag.drawing = Some(self.drawing(tag)?);
         } else if self.at_attribute() {
             tag.attributes.push(self.attribute()?);
         } else if self.check(&Token::End) {
@@ -548,6 +615,35 @@ impl Parser {
         self.expect(Token::RightBrace)?;
 
         Ok(styles)
+    }
+
+    fn at_drawing(&self) -> bool {
+        self.at_word("draw") && *self.peek_at(1) == Token::LeftBrace
+    }
+
+    fn drawing(&mut self, tag: &Tag) -> Outcome<Drawing> {
+        let span = self.span();
+
+        if tag.name != "canvas" {
+            return Err(Fault::new(
+                span,
+                format!("draw only works on a canvas, and this is a {}", tag.name),
+            ));
+        }
+
+        if tag.drawing.is_some() {
+            return Err(Fault::new(
+                span,
+                "a canvas takes one draw block; put all of the drawing in it",
+            ));
+        }
+
+        self.advance();
+
+        Ok(Drawing {
+            body: self.block()?,
+            span,
+        })
     }
 
     fn handler(&mut self) -> Outcome<Handler> {
@@ -817,24 +913,32 @@ impl Parser {
 }
 
 fn assignment_target(expression: &Expr) -> Outcome<Target> {
-    let unassignable = || Fault::new(expression.span, "this cannot be assigned to");
+    let mut path = Vec::new();
+    let mut current = expression;
 
-    let root = |receiver: &Expr| match &receiver.kind {
-        ExprKind::Name(name) => Ok(name.clone()),
-        _ => Err(unassignable()),
-    };
+    loop {
+        match &current.kind {
+            ExprKind::Name(name) => {
+                path.reverse();
 
-    match &expression.kind {
-        ExprKind::Name(name) => Ok(Target::Name(name.clone())),
-        ExprKind::Index { receiver, index } => Ok(Target::Index {
-            name: root(receiver)?,
-            index: (**index).clone(),
-        }),
-        ExprKind::Field { receiver, name } => Ok(Target::Field {
-            name: root(receiver)?,
-            field: name.clone(),
-        }),
-        _ => Err(unassignable()),
+                return Ok(Target {
+                    name: name.clone(),
+                    path,
+                });
+            }
+
+            ExprKind::Index { receiver, index } => {
+                path.push(Step::Index((**index).clone()));
+                current = receiver;
+            }
+
+            ExprKind::Field { receiver, name } => {
+                path.push(Step::Field(name.clone()));
+                current = receiver;
+            }
+
+            _ => return Err(Fault::new(expression.span, "this cannot be assigned to")),
+        }
     }
 }
 

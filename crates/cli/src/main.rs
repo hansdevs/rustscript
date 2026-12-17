@@ -21,7 +21,7 @@ fn main() -> ExitCode {
     let outcome = match command {
         Command::Help => print(arguments::HELP),
         Command::Version => print(&format!("rustscript {VERSION}")),
-        Command::New { name, page_only } => scaffold::create(&name, page_only),
+        Command::New { name, starter } => scaffold::create(&name, starter),
         Command::Check { path } => project::Project::open(&path).and_then(|project| project.check()),
         Command::Build { path, output } => site::build(&path, output.as_deref()),
         Command::Dev { path, port, open } => dev::run(&path, port, open),
@@ -31,7 +31,17 @@ fn main() -> ExitCode {
             port,
             memory,
             cores,
-        } => project::Project::open(&path).and_then(|project| project.serve(port, memory, cores)),
+            visitors,
+        } => project::Project::open(&path).and_then(|project| {
+            project.serve(
+                port,
+                project::Limits {
+                    memory,
+                    cores,
+                    visitors,
+                },
+            )
+        }),
         Command::Shot { path, output, size } => project::shot(&path, &output, size),
     };
 

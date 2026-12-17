@@ -9,21 +9,22 @@ members = [
     "crates/cli",
     "examples/search",
     "examples/api",
+    "examples/pong",
     "website",
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.88"
 license-file = "LICENSE"
 repository = "https://github.com/hansdevs/rustscript"
 
 [workspace.dependencies]
-rustscript-core = { path = "crates/core", version = "0.2.0" }
-rustscript-macros = { path = "crates/macros", version = "0.2.0" }
-rustscript-native = { path = "crates/native", version = "0.2.0" }
-rustscript = { path = "crates/rustscript", version = "0.2.0" }
+rustscript-core = { path = "crates/core", version = "0.2.1" }
+rustscript-macros = { path = "crates/macros", version = "0.2.1" }
+rustscript-native = { path = "crates/native", version = "0.2.1" }
+rustscript = { path = "crates/rustscript", version = "0.2.1" }
 
 [profile.release]
 strip = true

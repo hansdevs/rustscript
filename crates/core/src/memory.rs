@@ -25,6 +25,8 @@ pub struct MemoryDom {
     next: u64,
     stylesheet: String,
     title: String,
+    drawings: HashMap<NodeId, String>,
+    pictures: Vec<String>,
     changes: usize,
 }
 
@@ -41,6 +43,8 @@ impl Default for MemoryDom {
             next: 1,
             stylesheet: String::new(),
             title: String::new(),
+            drawings: HashMap::new(),
+            pictures: Vec::new(),
             changes: 0,
         }
     }
@@ -69,6 +73,14 @@ impl MemoryDom {
 
     pub fn node_count(&self) -> usize {
         self.nodes.len()
+    }
+
+    pub fn drawing(&self, node: NodeId) -> Option<&str> {
+        self.drawings.get(&node).map(String::as_str)
+    }
+
+    pub fn pictures(&self) -> &[String] {
+        &self.pictures
     }
 
     pub fn body_attribute(&self, name: &str) -> Option<&str> {
@@ -280,11 +292,13 @@ impl Dom for MemoryDom {
         self.changes += 1;
         self.detach(node);
         self.nodes.remove(&node);
+        self.drawings.remove(&node);
     }
 
     fn forget(&mut self, node: NodeId) {
         self.parents.remove(&node);
         self.nodes.remove(&node);
+        self.drawings.remove(&node);
     }
 
     fn listen(&mut self, node: NodeId, event: &str) {
@@ -293,6 +307,24 @@ impl Dom for MemoryDom {
         if let Some(element) = self.element_mut(node) {
             element.listening.push(event.to_string());
         }
+    }
+
+    fn unlisten(&mut self, node: NodeId, event: &str) {
+        self.changes += 1;
+
+        if let Some(element) = self.element_mut(node) {
+            element.listening.retain(|known| known != event);
+        }
+    }
+
+    fn load_image(&mut self, number: usize, source: &str) {
+        self.pictures.resize(number + 1, String::new());
+        self.pictures[number] = source.to_string();
+    }
+
+    fn draw(&mut self, node: NodeId, shapes: &str) {
+        self.changes += 1;
+        self.drawings.insert(node, shapes.to_string());
     }
 
     fn set_stylesheet(&mut self, css: &str) {

@@ -1,8 +1,10 @@
 use std::fs;
 use std::path::Path;
 
+use crate::arguments::Starter;
+
 const CHECKOUT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../rustscript");
-const RELEASE: &str = "{ git = \"https://github.com/hansdevs/rustscript\", tag = \"v0.2.0\" }";
+const RELEASE: &str = "{ git = \"https://github.com/hansdevs/rustscript\", tag = \"v0.2.1\" }";
 
 const MANIFEST: &str = include_str!("../templates/Cargo.toml");
 const LIBRARY: &str = include_str!("../templates/lib.rs");
@@ -11,6 +13,13 @@ const RUST_PAGE: &str = include_str!("../templates/app.rsx");
 const PLAIN_PAGE: &str = include_str!("../templates/page.rsx");
 const STYLES: &str = include_str!("../templates/app.css");
 const IGNORED: &str = include_str!("../templates/gitignore");
+
+const PONG_PAGE: &str = include_str!("../../../examples/pong/app.rsx");
+const PONG_STYLES: &str = include_str!("../../../examples/pong/app.css");
+const PONG_LIBRARY: &str = include_str!("../../../examples/pong/src/lib.rs");
+const PONG_SOUND: &[u8] = include_bytes!("../../../examples/pong/hit.wav");
+
+const WINDOW_STEP: &str = "  rustscript run      open it in a native window";
 
 fn dependency() -> String {
     match Path::new(CHECKOUT).canonicalize() {
@@ -29,7 +38,7 @@ fn is_valid(name: &str) -> bool {
     starts_well && continues_well
 }
 
-fn write(folder: &Path, file: &str, content: &str) -> Result<(), String> {
+fn write(folder: &Path, file: &str, content: impl AsRef<[u8]>) -> Result<(), String> {
     let path = folder.join(file);
 
     if let Some(parent) = path.parent() {
@@ -40,7 +49,7 @@ fn write(folder: &Path, file: &str, content: &str) -> Result<(), String> {
     fs::write(&path, content).map_err(|error| format!("cannot write '{}': {error}", path.display()))
 }
 
-pub fn create(name: &str, page_only: bool) -> Result<(), String> {
+pub fn create(name: &str, starter: Starter) -> Result<(), String> {
     if !is_valid(name) {
         return Err(format!(
             "'{name}' cannot be a project name; use lowercase letters, digits, '-' and '_', starting with a letter"
@@ -53,29 +62,51 @@ pub fn create(name: &str, page_only: bool) -> Result<(), String> {
         return Err(format!("'{name}' already exists"));
     }
 
+    let module = match starter {
+        Starter::Pong => "pong",
+        _ => "counter",
+    };
+
     let fill = |template: &str| {
         template
             .replace("{name}", name)
             .replace("{crate}", &name.replace('-', "_"))
+            .replace("{module}", module)
             .replace("{dependency}", &dependency())
     };
 
-    write(folder, "app.css", STYLES)?;
+    match starter {
+        Starter::Page => {
+            write(folder, "app.rsx", PLAIN_PAGE)?;
+            write(folder, "app.css", STYLES)?;
+        }
+        Starter::Counter => {
+            write(folder, "app.rsx", RUST_PAGE)?;
+            write(folder, "app.css", STYLES)?;
+            write(folder, "src/lib.rs", LIBRARY)?;
+        }
+        Starter::Pong => {
+            write(folder, "app.rsx", PONG_PAGE)?;
+            write(folder, "app.css", PONG_STYLES)?;
+            write(folder, "hit.wav", PONG_SOUND)?;
+            write(folder, "src/lib.rs", PONG_LIBRARY)?;
+        }
+    }
 
-    if page_only {
-        write(folder, "app.rsx", PLAIN_PAGE)?;
-    } else {
-        write(folder, "app.rsx", RUST_PAGE)?;
-        write(folder, "Cargo.toml", &fill(MANIFEST))?;
-        write(folder, "src/lib.rs", LIBRARY)?;
-        write(folder, "src/main.rs", &fill(BINARY))?;
+    if starter != Starter::Page {
+        write(folder, "Cargo.toml", fill(MANIFEST))?;
+        write(folder, "src/main.rs", fill(BINARY))?;
         write(folder, ".gitignore", IGNORED)?;
     }
 
     println!("Created {name}\n");
     println!("  cd {name}");
     println!("  rustscript dev      serve it with live reload");
-    println!("  rustscript run      open it in a native window");
+
+    if starter != Starter::Pong {
+        println!("{WINDOW_STEP}");
+    }
+
     println!("  rustscript build    build the web version into dist/");
 
     Ok(())
